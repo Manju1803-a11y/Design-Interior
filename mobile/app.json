@@ -1,0 +1,1 @@
+{"expo":{"name":"Interior ERP","slug":"interior-erp","scheme":"interiorerp","plugins":["expo-router"],"experiments":{"typedRoutes":true},"android":{"package":"com.example.interiorerp"},"ios":{"bundleIdentifier":"com.example.interiorerp"}}}

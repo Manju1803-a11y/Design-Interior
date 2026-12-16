@@ -1,0 +1,10 @@
+{
+  "name": "aura-interiors-erp",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm install --prefix backend && npm install --prefix frontend && node backend/scripts/prepare-db.js && npm run build --prefix frontend",
+    "start": "node backend/src/server.js",
+    "test": "npm test --prefix backend"
+  }
+}

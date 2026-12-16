@@ -1,0 +1,1437 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  name               String
+  email              String    @unique
+  phone              String?
+  passwordHash       String
+  role               String    @default("CUSTOMER") // SUPER_ADMIN, BUSINESS_ADMIN, ADMIN, STUDIO_MANAGER, SALES_EXECUTIVE, ARCHITECT, INTERIOR_DESIGNER, DESIGNER, THREE_D_VISUALIZER, PROJECT_MANAGER, SITE_SUPERVISOR, PROCUREMENT_MANAGER, STORE_MANAGER, FINANCE_MANAGER, ACCOUNTANT, HR_MANAGER, LABOUR_MANAGER, CLIENT, CUSTOMER
+  roleId             String?
+  roleRef            Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  status             String    @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED
+  companyId          String    @default("default")
+  teamId             String?
+  managerId          String?
+  assignedLocation   String?
+  tokenVersion       Int       @default(1)
+  lastLoginAt        DateTime?
+  city               String?
+  company            String?
+  department         String?
+  designation        String?
+  employeeCode       String?
+  joinDate           String?
+  assignedSupport    String?
+  internalNotes      String?
+  resetToken         String?
+  resetTokenExpires  DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  properties     Property[]
+  projects       Project[]       @relation("CustomerProjects")
+  assignedProj   Project[]       @relation("DesignerProjects")
+  managedProj    Project[]       @relation("ManagerProjects")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  tickets        SupportTicket[]
+  chatSessions   ChatSession[]
+  leadActivities LeadActivity[]
+  siteVisits     SiteVisit[]
+  projectAccess  UserProject[]
+  sessions       UserSession[]
+
+  @@index([companyId, role])
+}
+
+model Role {
+  id           String           @id @default(cuid())
+  name         String           @unique
+  displayName  String
+  description  String?
+  isSystemRole Boolean          @default(false)
+  companyId    String           @default("default")
+  permissions  RolePermission[]
+  users        User[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  module      String
+  action      String
+  description String?
+  roles       RolePermission[]
+
+  @@unique([module, action])
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  dataScope    String     @default("COMPANY") // OWN, ASSIGNED, TEAM, PROJECT, DEPARTMENT, COMPANY, GLOBAL
+
+  @@unique([roleId, permissionId])
+}
+
+model UserProject {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignmentType String   @default("MEMBER") // LEAD, DESIGNER, VISUALIZER, SUPERVISOR, PM, MEMBER
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+}
+
+model UserSession {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionStatus String   @default("ACTIVE") // ACTIVE, REVOKED
+  userAgent     String?
+  ipAddress     String?
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([userId, sessionStatus])
+}
+
+model Lead {
+  id                  String         @id @default(cuid())
+  name                String
+  email               String?
+  phone               String?
+  normalizedPhone     String?
+  city                String?
+  propertyType        String         @default("Apartment")
+  propertyAddress     String?
+  areaSqft            Float          @default(0)
+  budget              Float          @default(0)
+  source              String         @default("Website")
+  sourcePlatform      String?
+  campaign            String?
+  metaLeadId          String?
+  metaPageId          String?
+  metaFormId          String?
+  metaAdId            String?
+  metaCampaignId      String?
+  metaCreatedAt       DateTime?
+  importStatus        String?
+  importedAt          DateTime?
+  businessScope       String         @default("default")
+  stage               String         @default("NEW") // NEW, CONTACTED, SITE_VISIT_SCHEDULED, SITE_VISIT_COMPLETED, QUALIFIED, QUOTATION_SENT, NEGOTIATION, WON, CONVERTED, LOST
+  priority            String         @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  score               Int            @default(50)
+  expectedTimeline    String?
+  assignedTo          String?
+  assignedUserId      String?
+  teamId              String?
+  createdById         String?
+  companyId           String         @default("default")
+  followUpDate        String?
+  lostReason          String?
+  competitor          String?
+  notes               String?
+  convertedCustomerId String?
+  convertedProjectId  String?
+  statusUpdatedAt     DateTime?
+  statusUpdatedBy     String?
+  activities          LeadActivity[]
+  siteVisits          SiteVisit[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@unique([businessScope, metaLeadId])
+  @@index([email])
+  @@index([normalizedPhone])
+  @@index([stage])
+  @@index([source, sourcePlatform])
+  @@index([metaPageId, metaFormId])
+  @@index([assignedUserId])
+  @@index([companyId])
+}
+
+model MetaIntegration {
+  id                     String             @id @default(cuid())
+  businessScope          String             @default("default")
+  businessId             String?
+  accountId              String
+  accountName            String
+  connectionStatus       String             @default("CONNECTED") // DISCONNECTED, CONNECTED, EXPIRED, SANDBOX_DEMO
+  encryptedAccessToken   String?
+  tokenExpiresAt         DateTime?
+  grantedPermissionsJson Json?
+  lastSyncAt             DateTime?
+  createdById            String?
+  pages                  MetaPage[]
+  mappings               MetaFieldMapping[]
+  syncLogs               MetaSyncLog[]
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([businessScope, connectionStatus])
+}
+
+model MetaPage {
+  id                  String           @id @default(cuid())
+  integrationId       String
+  integration         MetaIntegration  @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  pageId              String
+  pageName            String
+  instagramAccountId  String?
+  instagramUsername   String?
+  adAccountId         String?
+  authorizationStatus String           @default("AUTHORIZED") // AUTHORIZED, PERMISSION_REQUIRED, REVOKED
+  encryptedPageToken  String?
+  webhookSubscribed   Boolean          @default(false)
+  leadSources         MetaLeadSource[]
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@unique([integrationId, pageId])
+  @@index([pageId])
+}
+
+model MetaLeadSource {
+  id           String   @id @default(cuid())
+  pageId       String
+  page         MetaPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  metaPageId   String
+  formId       String
+  formName     String
+  adAccountId  String?
+  campaignId   String?
+  campaignName String?
+  isEnabled    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([pageId, formId])
+}
+
+model MetaFieldMapping {
+  id            String          @id @default(cuid())
+  integrationId String
+  integration   MetaIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  formId        String?
+  metaFieldName String
+  crmFieldName  String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([integrationId, metaFieldName])
+}
+
+model MetaSyncLog {
+  id                String          @id @default(cuid())
+  integrationId     String
+  integration       MetaIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  pageName          String?
+  campaignName      String?
+  formName          String?
+  syncType          String          @default("MANUAL") // MANUAL, WEBHOOK, RETRY
+  recordsFetched    Int             @default(0)
+  recordsImported   Int             @default(0)
+  recordsSkipped    Int             @default(0)
+  recordsFailed     Int             @default(0)
+  status            String          @default("COMPLETED") // RUNNING, COMPLETED, PARTIAL, FAILED
+  errorMessage      String?
+  failedRecordsJson Json?
+  importedBy        String?
+  startedAt         DateTime        @default(now())
+  completedAt       DateTime?
+
+  @@index([integrationId, startedAt])
+}
+
+model LeadActivity {
+  id               String    @id @default(cuid())
+  leadId           String
+  lead             Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  projectId        String?
+  userId           String?
+  user             User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  activityType     String    @default("CALL") // CALL, WHATSAPP, EMAIL, MEETING, FOLLOW_UP, NOTE
+  subject          String
+  notes            String?
+  scheduledAt      String?
+  nextFollowUpDate String?
+  status           String    @default("PENDING") // PENDING, COMPLETED, CANCELLED
+  completedAt      DateTime?
+  outcome          String?
+  createdAt        DateTime  @default(now())
+
+  @@index([leadId, status])
+}
+
+model SiteVisit {
+  id                  String    @id @default(cuid())
+  visitNumber         String    @unique @default(cuid())
+  leadId              String?
+  lead                Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  customerId          String?
+  propertyId          String?
+  property            Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  projectId           String?
+  project             Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignedToId        String?
+  assignedTo          User?     @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  scheduledAt         String
+  status              String    @default("SCHEDULED") // SCHEDULED, COMPLETED, CANCELLED, RESCHEDULED
+  address             String?
+  measurementsJson    Json?
+  requirementsSummary String?
+  siteConditions      String?
+  photosJson          Json?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model Property {
+  id            String    @id @default(cuid())
+  customerId    String
+  customer      User      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name          String
+  propertyType  String    @default("Apartment")
+  address       String?
+  city          String    @default("Bengaluru")
+  state         String    @default("Karnataka")
+  pinCode       String?
+  builtUpArea   Float     @default(1200)
+  carpetArea    Float     @default(980)
+  floorNumber   Int       @default(1)
+  bedrooms      Int       @default(2)
+  bathrooms     Int       @default(2)
+  hasKitchen    Boolean   @default(true)
+  hasBalcony    Boolean   @default(true)
+  hasUtility    Boolean   @default(true)
+  floorPlanUrl  String?
+  notes         String?
+  projects      Project[]
+  siteVisits    SiteVisit[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Project {
+  id                 String              @id @default(cuid())
+  projectNumber      String              @unique @default(cuid())
+  name               String
+  propertyType       String              @default("Apartment")
+  location           String?
+  areaSqft           Float               @default(0)
+  status             String              @default("ENQUIRY")
+  designStyle        String              @default("Contemporary")
+  packageTier        String              @default("Standard")
+  budget             Float               @default(0)
+  progressPct        Int                 @default(10)
+  customerId         String
+  customer           User                @relation("CustomerProjects", fields: [customerId], references: [id])
+  leadId             String?
+  propertyId         String?
+  property           Property?           @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  assignedDesignerId String?
+  assignedDesigner   User?               @relation("DesignerProjects", fields: [assignedDesignerId], references: [id], onDelete: SetNull)
+  assignedPmId       String?
+  assignedPm         User?               @relation("ManagerProjects", fields: [assignedPmId], references: [id], onDelete: SetNull)
+  assignedVisualizerId String?
+  assignedSupervisorId String?
+  companyId          String              @default("default")
+  teamId             String?
+  assignments        UserProject[]
+  startDate          String?
+  targetEndDate      String?
+  rooms              Room[]
+  requirements       ProjectRequirement?
+  designs            DesignVersion[]
+  estimates          Estimate[]
+  proposals          Proposal[]
+  tasks              Task[]
+  invoices           Invoice[]
+  expenses           Expense[]
+  purchaseOrders     PurchaseOrder[]
+  documents          Document[]
+  shortlists        ProjectMaterial[]
+  tickets           SupportTicket[]
+  siteVisits        SiteVisit[]
+  workOrders        WorkOrder[]
+  dailyReports      SiteDailyReport[]
+  qualityChecks     QualityInspection[]
+  changeOrders      ProjectChangeOrder[]
+  labourAssignments LabourAssignment[]
+  purchaseRequests   PurchaseRequest[]
+  materialIssues     MaterialIssue[]
+  vendorPayments     VendorPayment[]
+  designComponents   DesignComponent[]
+  bomItems           BOMItem[]
+  boqItems           BOQItem[]
+  labourRequirements LabourRequirement[]
+  labourWorkLogs     LabourWorkLog[]
+  costRevisions      CostRevision[]
+  excelExports       ExcelExportLog[]
+  floorPlans         FloorPlan[]
+  approvals          ProjectApproval[]
+  uploadedWorkbooks  UploadedWorkbook[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([customerId])
+  @@index([leadId])
+}
+
+model ProjectRequirement {
+  id              String   @id @default(cuid())
+  projectId       String   @unique
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  designStyle     String   @default("Contemporary")
+  materialPref    String   @default("BWP Plywood & Matte Laminate")
+  colourPref      String   @default("Warm Ivory, Charcoal & Bronze")
+  furnitureReq    String?
+  storageReq      String?
+  kitchenReq      String?
+  lightingReq     String?
+  ceilingReq      String?
+  civilWork       Boolean  @default(false)
+  electricalWork  Boolean  @default(true)
+  plumbingWork    Boolean  @default(false)
+  timelineWeeks   Int      @default(8)
+  specialNotes    String?
+  submittedAt     DateTime @default(now())
+}
+
+model Room {
+  id           String   @id @default(cuid())
+  name         String
+  roomType     String   @default("Living Room")
+  lengthFt     Float    @default(12)
+  widthFt      Float    @default(10)
+  heightFt     Float    @default(10)
+  flooringType String   @default("Vitrified Tile")
+  ceilingType  String   @default("Gypsum Cove Ceiling")
+  wallColor    String   @default("#F7F5F0")
+  floorColor   String   @default("#C89D66")
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model DesignVersion {
+  id                String    @id @default(cuid())
+  projectId         String
+  project           Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  roomId            String?
+  version           Int       @default(1)
+  title             String    @default("Initial 2D/3D Concept")
+  style             String?   // Modern, Contemporary, Minimalist, Scandinavian, Luxury, Industrial, Traditional, Japandi, Modern Classic
+  variationLabel    String?   // Option A, Option B, Option C
+  status            String    @default("DRAFT") // DRAFT, SUBMITTED, REVISION_REQUESTED, APPROVED, REJECTED, LOCKED
+  canvasData        Json
+  lightingPlanJson  Json?
+  ceilingDesignJson Json?
+  estimatedCost     Float?
+  notes             String?
+  createdBy         String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model Vendor {
+  id               String            @id @default(cuid())
+  partnerType      String            @default("VENDOR") // VENDOR, SUPPLIER
+  name             String
+  category         String
+  specialization   String?
+  contactPerson    String?
+  email            String?
+  phone            String?
+  city             String            @default("Bengaluru")
+  serviceLocations String?
+  gstin            String?
+  paymentTerms     String            @default("30 Days Net")
+  leadTimeDays     Int               @default(7)
+  bankDetails      String?
+  rateCard         Json?
+  contractsSummary String?
+  rating           Float             @default(4.5)
+  status           String            @default("ACTIVE")
+  materials        Material[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseRequests PurchaseRequest[] @relation("SupplierPurchaseRequests")
+  workOrders       WorkOrder[]
+  vendorPayments   VendorPayment[]
+  labourWorkers    LabourWorker[]
+  createdAt        DateTime          @default(now())
+}
+
+model Material {
+  id                String                     @id @default(cuid())
+  name              String
+  category          String
+  brand             String                     @default("Studio Select")
+  description       String?
+  spec              String?
+  thicknessMm       Float                      @default(18)
+  dimensions        String?
+  finish            String                     @default("Matte")
+  colorName         String                     @default("Warm Ivory")
+  unit              String                     @default("sqft")
+  costPrice         Float                      @default(0)
+  unitPrice         Float
+  gstPct            Float                      @default(18)
+  sku               String?                    @unique
+  stockQty          Float                      @default(100)
+  minStock          Float                      @default(20)
+  swatchColor       String                     @default("#B8A995")
+  imageUrl          String?
+  textureType       String                     @default("laminate") // wood, marble, quartz, laminate, tile, fabric, metal, glass, paint
+  textureScale      Float                      @default(1.0)
+  wastagePct        Float                      @default(5)
+  status            String                     @default("ACTIVE")
+  supplierId        String?
+  supplier          Vendor?                    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  shortlists        ProjectMaterial[]
+  inventoryTxs      InventoryTransaction[]
+  materialIssues    MaterialIssue[]
+  finishes          MaterialFinish[]
+  rateHistory       MaterialRateHistory[]
+  designAssignments DesignMaterialAssignment[]
+  bomItems          BOMItem[]
+  createdAt         DateTime                   @default(now())
+}
+
+model ProjectMaterial {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  roomName   String   @default("General")
+  quantity   Float    @default(1)
+  notes      String?
+  createdAt  DateTime @default(now())
+}
+
+model Estimate {
+  id            String   @id @default(cuid())
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  packageType   String   @default("Standard")
+  materialCost  Float    @default(0)
+  labourCost    Float    @default(0)
+  designFee     Float    @default(0)
+  pmFee         Float    @default(0)
+  transportCost Float    @default(0)
+  discount      Float    @default(0)
+  wastagePct    Float    @default(5)
+  subtotal      Float
+  tax           Float
+  total         Float
+  bom           Json
+  boq           Json
+  notes         String?
+  items         EstimateItem[]
+  createdAt     DateTime @default(now())
+}
+
+model Proposal {
+  id                 String      @id @default(cuid())
+  proposalNumber     String      @unique @default(cuid())
+  quotationNumber    String?
+  projectId          String
+  project            Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?
+  scopeSummary       String?
+  timelineWeeks      Int         @default(8)
+  paymentTerms       String      @default("10% Booking • 40% Design Approval • 30% Material Dispatch • 20% Handover")
+  warranty           String      @default("10 Years Structural Modular Warranty • 1 Year Hardware Service")
+  exclusions         String      @default("Civil structural alterations, loose appliances, and municipal permits unless specified.")
+  subtotal           Float       @default(0)
+  discountPct        Float       @default(0)
+  discountAmount     Float       @default(0)
+  cgstPct            Float       @default(9)
+  sgstPct            Float       @default(9)
+  igstPct            Float       @default(0)
+  gstAmount          Float       @default(0)
+  amount             Float
+  lineItems          Json?
+  validUntil         String?
+  status             String      @default("DRAFT") // DRAFT, PENDING_APPROVAL, APPROVED, SENT, VIEWED, REVISION_REQUESTED, IN_REVISION, ACCEPTED, REJECTED, EXPIRED
+  version            Int         @default(1)
+  customerComment    String?
+  internalApprovedBy String?
+  internalApprovedAt DateTime?
+  viewedAt           DateTime?
+  approvedAt         DateTime?
+  workOrders         WorkOrder[]
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+}
+
+model WorkOrder {
+  id                 String               @id @default(cuid())
+  workOrderNumber    String               @unique
+  projectId          String
+  project            Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  proposalId         String?
+  proposal           Proposal?            @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  vendorId           String?
+  vendor             Vendor?              @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  title              String
+  scopeOfWork        String?
+  startDate          String?
+  targetEndDate      String?
+  subtotal           Float                @default(0)
+  taxAmount          Float                @default(0)
+  totalAmount        Float                @default(0)
+  status             String               @default("DRAFT") // DRAFT, ISSUED, IN_PROGRESS, ON_HOLD, COMPLETED, CLOSED
+  terms              String?
+  assignedSupervisor String?
+  customerVisible    Boolean              @default(true)
+  approvedBy         String?
+  lineItems          WorkOrderLineItem[]
+  milestones         WorkOrderMilestone[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+}
+
+model WorkOrderLineItem {
+  id          String    @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  itemName    String
+  category    String    @default("Modular")
+  roomName    String    @default("General")
+  unit        String    @default("sqft")
+  quantity    Float     @default(1)
+  unitRate    Float     @default(0)
+  amount      Float     @default(0)
+  status      String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+}
+
+model WorkOrderMilestone {
+  id          String    @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  title       String
+  percentage  Float     @default(25)
+  amount      Float     @default(0)
+  dueDate     String?
+  status      String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  completedAt DateTime?
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  phase       String   @default("Execution")
+  category    String   @default("General")
+  assignee    String   @default("Site Team")
+  status      String   @default("PENDING") // PENDING, IN_PROGRESS, BLOCKED, COMPLETED
+  progressPct Int      @default(0)
+  startDay    Int      @default(1)
+  durationDay Int      @default(5)
+  dueDate     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+}
+
+model PurchaseOrder {
+  id            String             @id @default(cuid())
+  poNumber      String             @unique @default(cuid())
+  projectId     String?
+  project       Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  vendorId      String
+  vendor        Vendor             @relation(fields: [vendorId], references: [id])
+  prId          String?
+  items         Json
+  totalAmount   Float
+  status        String             @default("ISSUED") // DRAFT, ISSUED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED
+  expectedDate  String?
+  receivedAt    DateTime?
+  goodsReceipts GoodsReceiptNote[]
+  createdAt     DateTime           @default(now())
+}
+
+model Invoice {
+  id              String               @id @default(cuid())
+  invoiceNumber   String               @unique @default(cuid())
+  projectId       String
+  project         Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone       String
+  invoiceType     String               @default("TAX_INVOICE") // PROFORMA, TAX_INVOICE
+  baseAmount      Float
+  gstAmount       Float
+  totalAmount     Float
+  currency        String               @default("INR")
+  razorpayOrderId String?
+  status          String               @default("DUE") // UPCOMING, DUE, PAID, OVERDUE
+  dueDate         String?
+  paidAt          DateTime?
+  paymentMode     String?
+  transactionRef  String?
+  transactions    PaymentTransaction[]
+  createdAt       DateTime             @default(now())
+
+  @@index([projectId, status])
+}
+
+model PaymentTransaction {
+  id                String   @id @default(cuid())
+  invoiceId         String
+  invoice           Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  projectId         String
+  userId            String?
+  gateway           String   @default("RAZORPAY")
+  gatewayOrderId    String
+  gatewayPaymentId  String   @unique
+  signatureVerified Boolean  @default(false)
+  amount            Float
+  currency          String   @default("INR")
+  status            String   @default("CAPTURED")
+  rawMetaJson       Json?
+  createdAt         DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([projectId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  title       String
+  category    String   @default("Material")
+  amount      Float
+  paidTo      String?
+  expenseDate String
+  notes       String?
+  createdAt   DateTime @default(now())
+}
+
+model Document {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title          String
+  category       String   @default("Floor Plan") // Floor Plan, Property Photo, 3D Render, BOQ, Proposal, Invoice, Contract
+  fileType       String   @default("IMAGE")
+  fileUrl        String
+  storedFileName String?
+  mimeType       String?
+  sizeBytes      Int?
+  version        Int      @default(1)
+  uploadedBy     String?
+  createdAt      DateTime @default(now())
+}
+
+model SupportTicket {
+  id          String   @id @default(cuid())
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  customerId  String
+  customer    User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  subject     String
+  category    String   @default("Design Query")
+  priority    String   @default("NORMAL")
+  status      String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED
+  messages    Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model ChatSession {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  title     String   @default("Design Consultation")
+  messages  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model VendorPayment {
+  id             String   @id @default(cuid())
+  paymentNumber  String   @unique
+  vendorId       String
+  vendor         Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  referenceType  String   @default("WORK_ORDER") // WORK_ORDER, PURCHASE_ORDER, ADVANCE
+  referenceId    String?
+  amount         Float
+  paymentMode    String   @default("NEFT")
+  transactionRef String?
+  paymentDate    String
+  status         String   @default("PAID") // PENDING, PAID
+  notes          String?
+  createdAt      DateTime @default(now())
+}
+
+model LabourWorker {
+  id             String             @id @default(cuid())
+  workerCode     String             @unique
+  name           String
+  phone          String?
+  skillType      String             @default("Carpenter") // Carpenter, Electrician, Plumber, Painter, Civil, Modular Installer, Helper
+  skillLevel     String             @default("SKILLED") // SKILLED, SEMI_SKILLED, HELPER
+  dailyWage      Float              @default(900)
+  overtimeRate   Float              @default(150)
+  aadhaarLast4   String?
+  city           String             @default("Bengaluru")
+  vendorId       String?
+  vendor         Vendor?            @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  advanceBalance Float              @default(0)
+  status         String             @default("ACTIVE")
+  attendance     LabourAttendance[]
+  assignments    LabourAssignment[]
+  payments       LabourPayment[]
+  workLogs       LabourWorkLog[]
+  createdAt      DateTime           @default(now())
+}
+
+model LabourAttendance {
+  id             String       @id @default(cuid())
+  workerId       String
+  worker         LabourWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  projectId      String?
+  attendanceDate String
+  status         String       @default("PRESENT") // PRESENT, HALF_DAY, ABSENT
+  hoursWorked    Float        @default(8)
+  overtimeHours  Float        @default(0)
+  notes          String?
+  recordedBy     String?
+  createdAt      DateTime     @default(now())
+}
+
+model LabourAssignment {
+  id          String       @id @default(cuid())
+  workerId    String
+  worker      LabourWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workOrderId String?
+  roleOnSite  String?
+  startDate   String
+  endDate     String?
+  status      String       @default("ACTIVE") // ACTIVE, COMPLETED
+  createdAt   DateTime     @default(now())
+}
+
+model LabourPayment {
+  id              String       @id @default(cuid())
+  workerId        String
+  worker          LabourWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  projectId       String?
+  periodStart     String
+  periodEnd       String
+  daysWorked      Float        @default(0)
+  overtimeHours   Float        @default(0)
+  grossWage       Float        @default(0)
+  advanceDeducted Float        @default(0)
+  netPaid         Float
+  paymentType     String       @default("WAGE") // WAGE, ADVANCE
+  paymentMode     String       @default("CASH")
+  paidDate        String
+  status          String       @default("PAID")
+  notes           String?
+  createdAt       DateTime     @default(now())
+}
+
+model SiteDailyReport {
+  id              String   @id @default(cuid())
+  reportNumber    String   @unique
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reportDate      String
+  supervisorName  String
+  summary         String
+  workCompleted   String
+  workforceCount  Int      @default(0)
+  weatherOrAccess String?
+  issuesAndDelays String?
+  nextDayPlan     String?
+  photosJson      Json?
+  progressPct     Int      @default(0)
+  createdAt       DateTime @default(now())
+}
+
+model QualityInspection {
+  id               String    @id @default(cuid())
+  inspectionNumber String    @unique
+  projectId        String
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  stageName        String
+  inspectorName    String
+  inspectionDate   String
+  checklistJson    Json
+  score            Int       @default(90)
+  status           String    @default("PASSED") // PASSED, RECTIFICATION_REQUIRED, FAILED
+  snagNotes        String?
+  rectifiedAt      DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+model ProjectChangeOrder {
+  id                String   @id @default(cuid())
+  changeNumber      String   @unique
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title             String
+  description       String?
+  costDelta         Float    @default(0)
+  timelineDeltaDays Int      @default(0)
+  status            String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  requestedBy       String?
+  approvedBy        String?
+  createdAt         DateTime @default(now())
+}
+
+model PurchaseRequest {
+  id             String   @id @default(cuid())
+  prNumber       String   @unique
+  projectId      String?
+  project        Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requestedBy    String
+  supplierId     String?
+  supplier       Vendor?  @relation("SupplierPurchaseRequests", fields: [supplierId], references: [id], onDelete: SetNull)
+  items          Json
+  estimatedTotal Float    @default(0)
+  neededByDate   String?
+  priority       String   @default("MEDIUM")
+  status         String   @default("PENDING") // PENDING, APPROVED, REJECTED, CONVERTED_TO_PO
+  approvedBy     String?
+  notes          String?
+  createdAt      DateTime @default(now())
+}
+
+model GoodsReceiptNote {
+  id              String        @id @default(cuid())
+  grnNumber       String        @unique
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  receivedBy      String
+  receivedDate    String
+  itemsReceived   Json
+  qualityStatus   String        @default("ACCEPTED") // ACCEPTED, PARTIAL, REJECTED
+  notes           String?
+  createdAt       DateTime      @default(now())
+}
+
+model InventoryTransaction {
+  id           String   @id @default(cuid())
+  materialId   String
+  material     Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  projectId    String?
+  txType       String   // INWARD_GRN, ISSUE_TO_SITE, RETURN, WASTAGE, ADJUSTMENT
+  quantity     Float
+  balanceAfter Float
+  referenceNo  String?
+  notes        String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+}
+
+model MaterialIssue {
+  id          String   @id @default(cuid())
+  issueNumber String   @unique
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  materialId  String
+  material    Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  quantity    Float
+  issuedTo    String
+  issueDate   String
+  purpose     String?
+  returnedQty Float    @default(0)
+  wastageQty  Float    @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model DesignComponent {
+  id              String                     @id @default(cuid())
+  projectId       String
+  project         Project                    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  roomId          String?
+  roomName        String                     @default("Living Room")
+  componentKey    String
+  componentType   String                     // wardrobe, kitchen, sofa, bed, tv, table, ceiling, flooring, lighting, electrical, door, window
+  name            String
+  category        String                     @default("Carpentry")
+  lengthFt        Float                      @default(4)
+  widthFt         Float                      @default(2)
+  heightFt        Float                      @default(3)
+  thicknessMm     Float                      @default(18)
+  surfaceAreaSqft Float                      @default(0)
+  volumeCuft      Float                      @default(0)
+  piecesCount     Int                        @default(1)
+  wastagePct      Float                      @default(5)
+  materialId      String?
+  finishName      String?
+  posX            Float                      @default(0)
+  posY            Float                      @default(0)
+  rotationDeg     Float                      @default(0)
+  metadata        Json?
+  assignments     DesignMaterialAssignment[]
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  @@index([projectId])
+}
+
+model MaterialFinish {
+  id           String   @id @default(cuid())
+  materialId   String
+  material     Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  name         String   // Matte, High Gloss, Textured Suede, Fluted, Brushed
+  swatchColor  String   @default("#B8A995")
+  textureType  String   @default("laminate")
+  roughness    Float    @default(0.55)
+  metalness    Float    @default(0.05)
+  priceDelta   Float    @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model MaterialRateHistory {
+  id           String   @id @default(cuid())
+  materialId   String
+  material     Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  oldCostPrice Float
+  newCostPrice Float
+  oldUnitPrice Float
+  newUnitPrice Float
+  changedBy    String?
+  reason       String?
+  effectiveAt  DateTime @default(now())
+}
+
+model DesignMaterialAssignment {
+  id                 String          @id @default(cuid())
+  componentId        String
+  component          DesignComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+  materialId         String
+  material           Material        @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  surfaceRole        String          @default("Primary") // Primary, Carcass, Shutter, Countertop, Hardware, Backing
+  quantityCalculated Float           @default(0)
+  unit               String          @default("sqft")
+  costRateSnapshot   Float           @default(0)
+  sellRateSnapshot   Float           @default(0)
+  totalCost          Float           @default(0)
+  createdAt          DateTime        @default(now())
+}
+
+model EstimateItem {
+  id         String   @id @default(cuid())
+  estimateId String
+  estimate   Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  roomName   String
+  category   String
+  itemName   String
+  spec       String?
+  quantity   Float
+  unit       String
+  matRate    Float    @default(0)
+  labRate    Float    @default(0)
+  amount     Float    @default(0)
+}
+
+model BOMItem {
+  id             String    @id @default(cuid())
+  projectId      String
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revision       Int       @default(1)
+  roomName       String    @default("General")
+  componentName  String    @default("Modular Unit")
+  category       String
+  materialId     String?
+  material       Material? @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  sku            String?
+  materialName   String
+  brand          String?
+  spec           String?
+  thicknessMm    Float     @default(18)
+  dimensions     String?
+  baseQty         Float     @default(0)
+  wastagePct      Float     @default(5)
+  wastageQty      Float     @default(0)
+  finalQty        Float     @default(0)
+  unit            String    @default("sqft")
+  costRate        Float     @default(0)
+  sellingRate     Float     @default(0)
+  totalCost       Float     @default(0)
+  formula         String?
+  sourceReference String?
+  supplierName    String?
+  availableStock Float     @default(0)
+  requiredBuyQty Float     @default(0)
+  isApproved     Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  @@index([projectId, revision])
+}
+
+model BOQItem {
+  id            String   @id @default(cuid())
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revision      Int      @default(1)
+  itemNumber    Int      @default(1)
+  roomName      String   @default("General")
+  workCategory  String
+  description     String
+  spec            String?
+  dimensions      String?
+  quantity        Float    @default(0)
+  unit            String   @default("sqft")
+  matRate         Float    @default(0)
+  labRate         Float    @default(0)
+  equipRate       Float    @default(0)
+  transportRate   Float    @default(0)
+  amount          Float    @default(0)
+  gstPct          Float    @default(18)
+  totalWithGst    Float    @default(0)
+  formula         String?
+  sourceReference String?
+  isLocked        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([projectId, revision])
+}
+
+model LabourRequirement {
+  id            String   @id @default(cuid())
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trade         String   // Carpenter, Electrician, Plumber, Painter, Tile Installer, Gypsum Installer, Helper
+  boqCategory   String?
+  plannedDays   Float    @default(1)
+  workersNeeded Int      @default(1)
+  estimatedRate Float    @default(1000)
+  estimatedCost Float    @default(0)
+  status        String   @default("PLANNED") // PLANNED, ALLOCATED, IN_PROGRESS, COMPLETED
+  createdAt     DateTime @default(now())
+}
+
+model LabourWorkLog {
+  id          String       @id @default(cuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workerId    String
+  worker      LabourWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workDate    String
+  trade       String
+  taskSummary String
+  hoursWorked Float        @default(8)
+  outputQty   Float        @default(0)
+  outputUnit  String?
+  verifiedBy  String?
+  createdAt   DateTime     @default(now())
+}
+
+model LabourRateCard {
+  id           String   @id @default(cuid())
+  trade        String   @unique
+  skillLevel   String   @default("SKILLED")
+  dailyRate    Float
+  overtimeRate Float
+  unitOutput   String?
+  updatedAt    DateTime @updatedAt
+}
+
+model CostRevision {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revision        Int      @default(1)
+  materialCost    Float    @default(0)
+  labourCost      Float    @default(0)
+  equipmentCost   Float    @default(0)
+  transportCost   Float    @default(0)
+  designFee       Float    @default(0)
+  pmFee           Float    @default(0)
+  contractorCost  Float    @default(0)
+  otherDirectCost Float    @default(0)
+  overheadCost    Float    @default(0)
+  contingencyCost Float    @default(0)
+  discount        Float    @default(0)
+  taxableValue    Float    @default(0)
+  gstType         String   @default("CGST_SGST") // CGST_SGST, IGST
+  gstAmount       Float    @default(0)
+  finalValue      Float    @default(0)
+  notes           String?
+  createdBy       String?
+  createdAt       DateTime @default(now())
+}
+
+model ExcelExportLog {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  exportedBy String
+  fileName   String
+  sheets     Int      @default(12)
+  totalValue Float    @default(0)
+  createdAt  DateTime @default(now())
+}
+
+model KnowledgeDocument {
+  id                   String           @id @default(cuid())
+  companyId            String           @default("default")
+  projectId            String?
+  customerId           String?
+  customerName         String?
+  isSharedLibrary      Boolean          @default(false)
+  originalFileName     String
+  storedFileName       String
+  mimeType             String?
+  sizeBytes            Int              @default(0)
+  fileHash             String
+  category             String           @default("OTHER") // QUOTATION, DESIGN_PDF, FLOOR_PLAN, BOM, BOQ, CRM_LEADS, MATERIAL_CATALOGUE, ADD_ONS, OTHER
+  status               String           @default("UPLOADED") // UPLOADED, PROCESSING, NEEDS_REVIEW, INDEXED, FAILED
+  version              Int              @default(1)
+  extractedText        String?
+  structuredData       Json?
+  extractionConfidence Float            @default(0)
+  pageCount            Int              @default(0)
+  worksheetCount       Int              @default(0)
+  warnings             Json?
+  errorMessage         String?
+  uploadedById         String?
+  reviewedById         String?
+  reviewedAt           DateTime?
+  chunks               KnowledgeChunk[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@index([companyId, status])
+  @@index([projectId])
+  @@index([isSharedLibrary])
+  @@index([fileHash])
+}
+
+model KnowledgeChunk {
+  id              String            @id @default(cuid())
+  documentId      String
+  document        KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  companyId       String            @default("default")
+  projectId       String?
+  isSharedLibrary Boolean           @default(false)
+  chunkIndex      Int               @default(0)
+  sourceLabel     String
+  section         String?
+  pageNumber      Int?
+  worksheetName   String?
+  rowNumber       Int?
+  content         String
+  metadata        Json?
+  embedding       Json?
+  createdAt       DateTime          @default(now())
+
+  @@index([documentId])
+  @@index([projectId])
+  @@index([companyId, isSharedLibrary])
+}
+
+model UploadedWorkbook {
+  id                  String          @id @default(cuid())
+  companyId           String          @default("default")
+  projectId           String?
+  project             Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  customerId          String?
+  customerName        String?
+  originalFileName    String
+  storedFileName      String?
+  fileFormat          String          @default("XLSX") // XLSX, XLS, CSV
+  documentType        String          @default("CRM_LEADS") // CRM_LEADS, QUOTATION, MATERIAL_PRICE_LIST, BOQ, BOM, LABOUR_SHEET, PROJECT_SPEC, EXISTING_ESTIMATE
+  classificationScore Float           @default(0)
+  status              String          @default("PREVIEW") // PREVIEW, CONFIRMED, FAILED
+  totalRows           Int             @default(0)
+  validRows           Int             @default(0)
+  duplicateRows       Int             @default(0)
+  errorRows           Int             @default(0)
+  columnMappingJson   Json?
+  previewDataJson     Json?
+  validationReportJson Json?
+  importResultJson    Json?
+  uploadedById        String?
+  confirmedById       String?
+  confirmedAt         DateTime?
+  sheets              WorkbookSheet[]
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([companyId, status])
+  @@index([projectId])
+}
+
+model WorkbookSheet {
+  id             String           @id @default(cuid())
+  workbookId     String
+  workbook       UploadedWorkbook @relation(fields: [workbookId], references: [id], onDelete: Cascade)
+  sheetName      String
+  sheetIndex     Int              @default(0)
+  detectedType   String?
+  headerRow      Int              @default(1)
+  rowCount       Int              @default(0)
+  headersJson    Json?
+  sampleRowsJson Json?
+  createdAt      DateTime         @default(now())
+
+  @@index([workbookId])
+}
+
+model FloorPlan {
+  id                 String          @id @default(cuid())
+  companyId          String          @default("default")
+  projectId          String?
+  project            Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  customerId         String?
+  title              String
+  originalFileName   String
+  storedFileName     String?
+  mimeType           String?
+  fileFormat         String          @default("PNG") // PDF, PNG, JPG, DWG, DXF
+  sizeBytes          Int             @default(0)
+  unitSystem         String          @default("mm") // mm, ft
+  scaleRatio         Float           @default(1)
+  carpetAreaSqft     Float?
+  builtUpAreaSqft    Float?
+  status             String          @default("UPLOADED") // UPLOADED, ANALYZING, NEEDS_VERIFICATION, APPROVED, REJECTED
+  analysisProvider   String?
+  confidence         Float           @default(0)
+  extractedText      String?
+  rawAnalysisJson    Json?
+  wallsJson          Json?
+  openingsJson       Json?
+  warningsJson       Json?
+  unidentifiedCount  Int             @default(0)
+  uploadedById       String?
+  approvedById       String?
+  approvedByName     String?
+  approvedAt         DateTime?
+  rooms              FloorPlanRoom[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([projectId])
+  @@index([companyId, status])
+}
+
+model FloorPlanRoom {
+  id              String    @id @default(cuid())
+  floorPlanId     String
+  floorPlan       FloorPlan @relation(fields: [floorPlanId], references: [id], onDelete: Cascade)
+  name            String
+  roomType        String    @default("Room")
+  lengthMm        Float?
+  widthMm         Float?
+  heightMm        Float     @default(3048)
+  lengthFt        Float?
+  widthFt         Float?
+  areaSqft        Float?
+  dimensionLabel  String?
+  boundaryJson    Json?
+  doorsJson       Json?
+  windowsJson     Json?
+  furnitureJson   Json?
+  confidence      Float     @default(0.5)
+  sourceType      String    @default("DETECTED") // DETECTED, MANUAL
+  isUncertain     Boolean   @default(false)
+  isVerified      Boolean   @default(false)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([floorPlanId])
+}
+
+model FurnitureAsset {
+  id               String   @id @default(cuid())
+  companyId        String   @default("default")
+  name             String
+  assetType        String   // sofa, bed, wardrobe, kitchen, dining, tv, table, bathroom, column, door, window, light, electrical
+  category         String   @default("Furniture")
+  modelFormat      String   @default("PROCEDURAL") // PROCEDURAL, GLB, GLTF
+  modelUrl         String?
+  storedFileName   String?
+  widthMm          Float    @default(1800)
+  depthMm          Float    @default(900)
+  heightMm         Float    @default(850)
+  defaultColor     String   @default("#8D714D")
+  defaultTexture   String   @default("wood")
+  defaultMaterialId String?
+  metadataJson     Json?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([companyId, category])
+}
+
+model ProjectApproval {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  entityType     String   // FLOOR_PLAN, DESIGN_VERSION, BOM, BOQ, QUOTATION
+  entityId       String
+  revision       Int      @default(1)
+  status         String   @default("PENDING") // PENDING, APPROVED, REJECTED, REVISION_REQUESTED
+  requestedById  String?
+  reviewedById   String?
+  reviewedByName String?
+  comments       String?
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([projectId, entityType])
+}
