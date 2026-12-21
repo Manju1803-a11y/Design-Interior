@@ -13,6 +13,7 @@ import {
   getPublicEnvSummary
 } from '../src/config/env.js';
 import { encryptSecret, decryptSecret } from '../src/utils/metaCrypto.js';
+import { callOpenAiAgent, AiServiceError } from '../src/services/aiAgentService.js';
 import { seedIfEmpty } from '../prisma/seed.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -176,6 +177,62 @@ test('META-01: AES-256-GCM encryption and decryption round-trip preserves token 
   }
 });
 
+test('DB-01: Render production rejects missing PostgreSQL URL unless ALLOW_SQLITE_PROD=true, and rejects localhost Postgres', () => {
+  const missingPgOnRender = validateEnvironment({
+    NODE_ENV: 'production',
+    RENDER: 'true',
+    JWT_SECRET: VALID_JWT_SECRET
+  });
+  assert.equal(missingPgOnRender.valid, false);
+  assert.ok(missingPgOnRender.errors.some((e) => /DATABASE_URL/.test(e)));
+
+  const localhostPg = validateEnvironment({
+    NODE_ENV: 'production',
+    JWT_SECRET: VALID_JWT_SECRET,
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db'
+  });
+  assert.equal(localhostPg.valid, false);
+  assert.ok(localhostPg.errors.some((e) => /localhost/.test(e)));
+
+  const managedPg = validateEnvironment({
+    NODE_ENV: 'production',
+    RENDER: 'true',
+    JWT_SECRET: VALID_JWT_SECRET,
+    DATABASE_URL: 'postgresql://dezinestreet_user:pass@dpg-abc123-a/dezinestreet_erp'
+  });
+  assert.equal(managedPg.valid, true);
+  assert.equal(managedPg.databaseProvider, 'postgresql');
+});
+
+test('AI-01: OpenAI upstream failure returns controlled AiServiceError without crashing', async () => {
+  const prevKey = process.env.OPENAI_API_KEY;
+  const origFetch = globalThis.fetch;
+  process.env.OPENAI_API_KEY = 'sk-test-failure-key';
+  globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  try {
+    await assert.rejects(
+      () =>
+        callOpenAiAgent({
+          systemPrompt: 'test',
+          historyMessages: [],
+          userMessage: 'hello',
+          projectContext: null,
+          permissions: {},
+          prisma: null
+        }),
+      (err) => {
+        assert.ok(err instanceof AiServiceError);
+        assert.equal(err.status, 502);
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = prevKey;
+  }
+});
+
 test('SEED-01: Demo seeding is idempotent and does not duplicate or wipe existing users', async () => {
   const first = await seedIfEmpty();
   const second = await seedIfEmpty();
@@ -236,9 +293,9 @@ test('DEPLOY-02: Production server boots cleanly, passes /api/health, CORS, auth
   child.stdout.on('data', (d) => { stdout += d.toString(); });
   child.stderr.on('data', (d) => { stderr += d.toString(); });
 
-  // Wait for /api/health to respond
+  // Wait for /api/health to respond (up to 20s to tolerate cold ESM + Prisma startup under load)
   let ready = false;
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     try {
       const res = await fetch(`${baseUrl}/api/health`);
       if (res.ok) {

@@ -177,9 +177,22 @@ export function validateEnvironment(env = process.env) {
     errors.push(metaEncryption.error);
   }
 
-  if (isProd && databaseProvider === 'sqlite' && !parseBooleanEnv(env.ALLOW_SQLITE_PROD, false)) {
-    warnings.push(
-      '[env] DATABASE_URL is not set to PostgreSQL in production. Using ephemeral SQLite; configure Render PostgreSQL DATABASE_URL for persistent data.'
+  const allowSqliteProd = parseBooleanEnv(env.ALLOW_SQLITE_PROD, false);
+  const isRender = parseBooleanEnv(env.RENDER, false);
+
+  if (isProd && databaseProvider === 'sqlite' && !allowSqliteProd) {
+    const dbMsg =
+      '[env] DATABASE_URL must be set to a Render PostgreSQL URL in production (or explicitly set ALLOW_SQLITE_PROD=true with a persistent Render Disk path).';
+    if (isRender) {
+      errors.push(`[FATAL] ${dbMsg}`);
+    } else {
+      warnings.push(dbMsg);
+    }
+  }
+
+  if (isProd && databaseProvider === 'postgresql' && /(localhost|127\.0\.0\.1)/i.test(databaseUrl)) {
+    errors.push(
+      '[FATAL] DATABASE_URL points to localhost/127.0.0.1 in production. Use your managed Render PostgreSQL Internal Database URL.'
     );
   }
 

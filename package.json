@@ -2,6 +2,9 @@
   "name": "aura-interiors-erp",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20.19.0 <27.0.0"
+  },
   "scripts": {
     "build": "npm install --prefix backend && npm install --prefix frontend && node backend/scripts/prepare-db.js && npm run build --prefix frontend",
     "start": "node backend/src/server.js",
