@@ -6,6 +6,7 @@ import { normalizeEmail, normalizePhone } from '../utils/normalize.js';
 import {
   encryptSecret,
   decryptSecret,
+  isMetaEncryptionReady,
   signOAuthState,
   verifyOAuthState,
   verifyMetaWebhookSignature,
@@ -219,6 +220,7 @@ router.get('/status', auth(CRM_ROLES), async (req, res) => {
   const integration = await getActiveIntegration('default');
   res.json({
     configured: isLiveMetaConfigured(),
+    encryptionConfigured: isMetaEncryptionReady(),
     graphVersion: META_GRAPH_VERSION,
     requiredPermissions: META_REQUIRED_PERMISSIONS,
     webhookUrlHint: '/api/meta/webhook',
@@ -228,6 +230,13 @@ router.get('/status', auth(CRM_ROLES), async (req, res) => {
 
 router.post('/oauth/start', auth(['SUPER_ADMIN', 'ADMIN']), async (req, res) => {
   const { sandboxDemo = false } = req.body || {};
+
+  if (!isMetaEncryptionReady()) {
+    return res.status(503).json({
+      mode: 'ENCRYPTION_NOT_CONFIGURED',
+      message: 'META_ENCRYPTION_KEY (minimum 16 characters) must be configured in server environment variables before connecting Meta integration.'
+    });
+  }
 
   if (sandboxDemo || !isLiveMetaConfigured()) {
     if (!sandboxDemo && !isLiveMetaConfigured()) {
@@ -328,6 +337,11 @@ router.post('/oauth/start', auth(['SUPER_ADMIN', 'ADMIN']), async (req, res) => 
 });
 
 router.get('/oauth/callback', async (req, res) => {
+  if (!isMetaEncryptionReady()) {
+    return res.status(503).json({
+      message: 'META_ENCRYPTION_KEY (minimum 16 characters) must be configured in server environment variables before completing Meta OAuth.'
+    });
+  }
   const { code, state, error, error_description: errorDesc } = req.query;
   if (error) {
     return res.status(400).json({ message: errorDesc || `Meta OAuth rejected: ${error}` });

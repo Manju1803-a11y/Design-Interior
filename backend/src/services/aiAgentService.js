@@ -6,6 +6,8 @@ import { retrieveKnowledgeChunks } from './knowledgeRetrievalService.js';
 import { calculateProjectQuantities, round2 } from './quantityEngine.js';
 import { computeProjectCosting } from './costingEngine.js';
 import { isSceneModificationIntent, executeSceneModification } from './aiSceneModifier.js';
+import { resolveAiProviderConfig } from '../config/env.js';
+import { callGeminiInteraction, extractInteractionText } from './geminiClient.js';
 
 const defaultPrisma = new PrismaClient();
 
@@ -1180,11 +1182,54 @@ const AI_TOOL_ARGUMENTS = {
   optimize_project_budget: z.object({ targetBudget: z.number().finite().positive() }).strict()
 };
 
+export async function callGeminiChatAgent({ systemPrompt, historyMessages, userMessage }) {
+  const aiCfg = resolveAiProviderConfig(process.env);
+  if (!aiCfg.geminiConfigured) return null;
+
+  const historyText = (Array.isArray(historyMessages) ? historyMessages : [])
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .slice(-MAX_OPENAI_HISTORY)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+    .join('\n\n');
+
+  const combinedInput = historyText
+    ? `${historyText}\n\nUser: ${userMessage}`
+    : userMessage;
+
+  try {
+    const interaction = await callGeminiInteraction({
+      model: aiCfg.geminiModel,
+      input: combinedInput,
+      systemInstruction: systemPrompt,
+      temperature: 0.3
+    });
+    const reply = extractInteractionText(interaction);
+    if (!reply) throw new Error('Empty Gemini response');
+    return {
+      reply,
+      provider: 'gemini',
+      model: aiCfg.geminiModel,
+      toolCalls: []
+    };
+  } catch (err) {
+    const status = err?.status || err?.statusCode;
+    if (status === 429) {
+      throw new AiServiceError(429, 'Gemini AI rate limit reached. Please try again shortly.');
+    }
+    console.warn('[AI] Gemini chat request failed:', err.name === 'TimeoutError' ? 'timeout' : 'upstream error');
+    throw new AiServiceError(
+      err.name === 'TimeoutError' ? 504 : 502,
+      'The Gemini AI provider is temporarily unavailable. Please try again.'
+    );
+  }
+}
+
 export async function callOpenAiAgent({ systemPrompt, historyMessages, userMessage, projectContext, permissions, prisma }) {
-  const apiKey = (process.env.OPENAI_API_KEY || '').trim();
+  const aiCfg = resolveAiProviderConfig(process.env);
+  const apiKey = aiCfg.openaiApiKey;
   if (!apiKey) return null;
 
-  const model = (process.env.OPENAI_MODEL || '').trim() || 'gpt-4o-mini';
+  const model = aiCfg.openaiModel;
   const messages = [
     { role: 'system', content: systemPrompt },
     ...(Array.isArray(historyMessages) ? historyMessages : [])
@@ -1209,7 +1254,7 @@ export async function callOpenAiAgent({ systemPrompt, historyMessages, userMessa
           temperature: 0.3,
           ...(tools ? { tools, ...(executedTools.length === 3 ? { tool_choice: 'none' } : {}) } : {})
         }),
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.timeout(aiCfg.openaiTimeoutMs)
       });
       if (!response.ok) {
         if (response.status === 429) {
@@ -1325,24 +1370,34 @@ export async function processAiChat({ user, body, prisma = defaultPrisma }) {
     }
   }
 
-  // 4. Generate reply via OpenAI (with ERP tool calling) or the local ERP engine
-  const openAiResult = sceneUpdate
-    ? {
-        reply: `### 2D/3D Design Updated — ${projectContext.name} (Version v${sceneUpdate.version})\n\nApplied directly to your live 2D Floor Plan & 3D Interior Scene:\n${sceneUpdate.changes.map((c) => `- **${c}**`).join('\n')}\n\n**Updated Project Costing:**\n- **Recalculated Project Estimate:** ${formatINR(sceneUpdate.updatedCost)}\n- **BOM Material Entries:** ${sceneUpdate.bomItemCount}\n- **BOQ Work Items:** ${sceneUpdate.boqItemCount}\n\nOpen **2D Floor Planner** or **3D Interior Designer** to inspect the live change, or use **Undo** to revert to the previous revision.`,
-        provider: 'dezine-scene-engine',
-        model: 'ai-2d-3d-modifier-v1',
-        toolCalls: [{ name: 'modify_2d_3d_scene', result: { version: sceneUpdate.version, changes: sceneUpdate.changes, updatedCost: sceneUpdate.updatedCost } }]
-      }
-    : await callOpenAiAgent({
-        systemPrompt,
-        historyMessages: priorMessages,
-        userMessage: message,
-        projectContext,
-        permissions,
-        prisma
-      });
+  // 4. Generate reply via explicitly selected external AI provider (OpenAI / Gemini) or local ERP engine
+  const aiCfg = resolveAiProviderConfig(process.env);
+  let providerResult = null;
+  if (sceneUpdate) {
+    providerResult = {
+      reply: `### 2D/3D Design Updated — ${projectContext.name} (Version v${sceneUpdate.version})\n\nApplied directly to your live 2D Floor Plan & 3D Interior Scene:\n${sceneUpdate.changes.map((c) => `- **${c}**`).join('\n')}\n\n**Updated Project Costing:**\n- **Recalculated Project Estimate:** ${formatINR(sceneUpdate.updatedCost)}\n- **BOM Material Entries:** ${sceneUpdate.bomItemCount}\n- **BOQ Work Items:** ${sceneUpdate.boqItemCount}\n\nOpen **2D Floor Planner** or **3D Interior Designer** to inspect the live change, or use **Undo** to revert to the previous revision.`,
+      provider: 'dezine-scene-engine',
+      model: 'ai-2d-3d-modifier-v1',
+      toolCalls: [{ name: 'modify_2d_3d_scene', result: { version: sceneUpdate.version, changes: sceneUpdate.changes, updatedCost: sceneUpdate.updatedCost } }]
+    };
+  } else if (aiCfg.activeChatProvider === 'openai') {
+    providerResult = await callOpenAiAgent({
+      systemPrompt,
+      historyMessages: priorMessages,
+      userMessage: message,
+      projectContext,
+      permissions,
+      prisma
+    });
+  } else if (aiCfg.activeChatProvider === 'gemini') {
+    providerResult = await callGeminiChatAgent({
+      systemPrompt,
+      historyMessages: priorMessages,
+      userMessage: message
+    });
+  }
 
-  const replyResult = openAiResult || {
+  const replyResult = providerResult || {
     reply: generateLocalFallbackResponse({ message, user, permissions, projectContext, portfolio, retrievedChunks }),
     provider: 'dezine-street-local-engine',
     model: 'dezine-erp-assistant-v2',
@@ -1405,6 +1460,13 @@ export async function processAiChat({ user, body, prisma = defaultPrisma }) {
     title: savedSession.title,
     provider: replyResult.provider,
     model: replyResult.model,
+    externalAiConfigured: aiCfg.anyExternalProviderConfigured,
+    ...(aiCfg.anyExternalProviderConfigured
+      ? {}
+      : {
+          configurationNotice:
+            'External AI providers (OPENAI_API_KEY / GEMINI_API_KEY) are not configured. Responses use the local ERP advisory engine.'
+        }),
     toolCalls: replyResult.toolCalls || [],
     sources,
     attachments,

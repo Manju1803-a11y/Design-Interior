@@ -55,7 +55,9 @@ import {
 import { analyseFloorPlan } from './services/floorPlanAnalysisService.js';
 import { retrieveKnowledgeChunks } from './services/knowledgeRetrievalService.js';
 import { seedIfEmpty } from '../prisma/seed.js';
+import { assertValidEnvironment, getPublicEnvSummary } from './config/env.js';
 
+const envConfig = assertValidEnvironment(process.env);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const uploadsDir = path.join(__dirname, '..', 'uploads');
@@ -63,9 +65,17 @@ const privateUploadsDir = path.join(__dirname, '..', 'private_uploads');
 const frontendDistDir = path.join(__dirname, '..', '..', 'frontend', 'dist');
 if (!fs.existsSync(privateUploadsDir)) fs.mkdirSync(privateUploadsDir, { recursive: true });
 
+let APP_VERSION = '1.0.0';
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
+  if (pkg?.version) APP_VERSION = pkg.version;
+} catch {
+  // fallback version
+}
+
 const app = express();
 const prisma = new PrismaClient();
-const isProd = process.env.NODE_ENV === 'production';
+const isProd = envConfig.isProd;
 const DEV_SANDBOX_PAYMENT_SECRET = 'test_sandbox_hmac_secret_12345';
 const DEV_SANDBOX_WEBHOOK_SECRET = 'test_rzp_webhook_secret_12345';
 
@@ -86,16 +96,17 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'same-origin' }
 }));
 
-const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const allowedOrigins = envConfig.allowedOrigins;
 
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // Same-origin or server-to-server requests
     if (!isProd) return callback(null, true);
-    if (allowedOrigins.includes(origin) || origin === process.env.RENDER_EXTERNAL_URL) {
+    const normalizedOrigin = origin.replace(/\/+$/, '');
+    if (
+      allowedOrigins.includes(normalizedOrigin) ||
+      (process.env.RENDER_EXTERNAL_URL && normalizedOrigin === process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, ''))
+    ) {
       return callback(null, true);
     }
     return callback(null, false);
@@ -155,7 +166,42 @@ const safeUser = (u) => ({
 });
 
 // ── HEALTH & PUBLIC WEBSITE ENDPOINTS ──────────────────────────────────────────
-app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'aura-interiors-api', timestamp: new Date().toISOString() }));
+async function handleHealthCheck(_req, res) {
+  let dbConnected = false;
+  try {
+    await prisma.$queryRawUnsafe('SELECT 1');
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+
+  const envSummary = getPublicEnvSummary(process.env);
+  const status = dbConnected ? 'ok' : 'error';
+  const httpCode = dbConnected ? 200 : 503;
+
+  return res.status(httpCode).json({
+    status,
+    service: 'aura-interiors-api',
+    version: APP_VERSION,
+    database: {
+      connected: dbConnected,
+      provider: envSummary.databaseProvider
+    },
+    environment: {
+      nodeEnv: envSummary.nodeEnv,
+      jwtConfigured: envSummary.jwtConfigured,
+      metaIntegrationEnabled: envSummary.metaIntegrationEnabled,
+      metaEncryptionConfigured: envSummary.metaEncryptionConfigured,
+      demoSeedEnabled: envSummary.demoSeedEnabled,
+      corsOriginsConfigured: envSummary.corsOriginsConfigured
+    },
+    ai: envSummary.ai,
+    timestamp: new Date().toISOString()
+  });
+}
+
+app.get('/health', handleHealthCheck);
+app.get('/api/health', handleHealthCheck);
 
 app.post('/api/public/enquiries', publicEnquiryLimiter, async (req, res) => {
   const preCleaned = {
@@ -2536,11 +2582,51 @@ process.on('unhandledRejection', (err) => {
   console.error('Unhandled Promise Rejection:', isProd ? err?.message : err);
 });
 
-const PORT = process.env.PORT || 4000;
-const shouldSeedDemo = !isProd || process.env.ENABLE_DEMO_SEED === 'true';
-(shouldSeedDemo ? seedIfEmpty() : Promise.resolve())
-  .then(() => seedRbacIfEmpty())
-  .catch((err) => console.error('Initial seed warning:', err.message))
-  .finally(() => {
-    app.listen(PORT, () => console.log(`Aura Interiors API running on http://localhost:${PORT}`));
+const PORT = envConfig.port;
+const HOST = envConfig.host;
+
+async function startServer() {
+  try {
+    await prisma.$connect();
+    console.log(`[db] Connected to ${envConfig.databaseProvider} database.`);
+  } catch (err) {
+    console.error('[FATAL] Database connection failed:', err.message);
+    process.exit(1);
+  }
+
+  try {
+    if (envConfig.enableDemoSeed) {
+      await seedIfEmpty();
+    } else {
+      console.log('[seed] Demo seeding skipped (ENABLE_DEMO_SEED is disabled).');
+    }
+    await seedRbacIfEmpty();
+  } catch (err) {
+    console.error('[seed] Initialization warning:', err.message);
+  }
+
+  const server = app.listen(PORT, HOST, () => {
+    const summary = getPublicEnvSummary(process.env);
+    console.log(
+      `DezineStreetStudio ERP API v${APP_VERSION} listening on http://${HOST}:${PORT} (env=${summary.nodeEnv}, db=${summary.databaseProvider}, ai=${summary.ai.activeChatProvider})`
+    );
   });
+
+  const shutdown = (signal) => {
+    console.log(`[server] Received ${signal}; shutting down gracefully...`);
+    server.close(async () => {
+      try {
+        await prisma.$disconnect();
+      } catch {
+        // ignore disconnect error during shutdown
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}
+
+startServer();

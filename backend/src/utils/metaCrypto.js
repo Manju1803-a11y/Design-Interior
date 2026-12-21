@@ -1,16 +1,19 @@
 import crypto from 'crypto';
+import { validateMetaEncryptionKey } from '../config/env.js';
 
-function getEncryptionKey() {
-  const configured = process.env.META_ENCRYPTION_KEY;
-  if (process.env.NODE_ENV === 'production' && (!configured || configured.length < 16)) {
-    throw new Error('[security] META_ENCRYPTION_KEY (minimum 16 characters) is required in production.');
+export function isMetaEncryptionReady(env = process.env) {
+  return validateMetaEncryptionKey(env).valid;
+}
+
+function getEncryptionKey(env = process.env) {
+  const check = validateMetaEncryptionKey(env, { required: env.NODE_ENV === 'production' });
+  if (!check.valid || !check.key) {
+    throw new Error(
+      check.error ||
+        '[security] META_ENCRYPTION_KEY (minimum 16 characters) is required in production.'
+    );
   }
-  const raw =
-    configured ||
-    (process.env.NODE_ENV !== 'production'
-      ? (process.env.JWT_SECRET || 'dezine-street-dev-meta-encryption-key')
-      : '');
-  return crypto.createHash('sha256').update(String(raw)).digest();
+  return crypto.createHash('sha256').update(String(check.key)).digest();
 }
 
 export function encryptSecret(plaintext) {

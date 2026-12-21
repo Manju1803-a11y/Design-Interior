@@ -11,7 +11,7 @@ services:
     plan: free
     buildCommand: npm run build
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
@@ -27,6 +27,10 @@ services:
         generateValue: true
       - key: CLIENT_ORIGIN
         sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: AI_PROVIDER
+        value: auto
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

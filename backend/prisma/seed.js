@@ -1040,9 +1040,13 @@ export async function seedDatabase() {
 export async function seedIfEmpty() {
   const count = await prisma.user.count();
   if (count === 0) {
-    console.log('[seed] Empty database detected; running initial seed...');
+    console.log('[seed] Empty database detected and demo seeding is enabled; running initial idempotent demo seed...');
     await seedDatabase();
+    console.log('[seed] Demo seed completed successfully.');
+    return { status: 'completed', seeded: true };
   }
+  console.log(`[seed] Existing records detected (${count} users); skipping demo seed to preserve existing data.`);
+  return { status: 'skipped', seeded: false, reason: 'existing_data', userCount: count };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

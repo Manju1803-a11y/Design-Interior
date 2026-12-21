@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
+import { resolveJwtSecret } from '../config/env.js';
 import {
   checkUserPermission,
   buildProjectScopeWhere,
@@ -9,19 +10,7 @@ import {
 
 const prisma = new PrismaClient();
 
-export const JWT_SECRET = (() => {
-  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 24) {
-    return process.env.JWT_SECRET;
-  }
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('[FATAL] JWT_SECRET environment variable (minimum 24 characters) must be configured in production.');
-  }
-  if (process.env.JWT_SECRET) {
-    return process.env.JWT_SECRET;
-  }
-  console.warn('[auth] Development mode: JWT_SECRET not set; using a stable local development secret.');
-  return 'dezine-street-development-jwt-secret-2026';
-})();
+export const JWT_SECRET = resolveJwtSecret(process.env);
 
 export function issueAuthToken(user, rememberMe = false) {
   return jwt.sign(

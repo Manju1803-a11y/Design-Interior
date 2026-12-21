@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { resolveAiProviderConfig } from '../config/env.js';
 
 export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 export const DEFAULT_GEMINI_VISION_MODEL = process.env.GEMINI_VISION_MODEL || DEFAULT_GEMINI_MODEL;
@@ -8,11 +9,11 @@ let cachedClient = null;
 let cachedKey = null;
 
 export function getGeminiApiKey() {
-  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  return resolveAiProviderConfig(process.env).geminiApiKey;
 }
 
 export function isGeminiConfigured() {
-  return Boolean(getGeminiApiKey());
+  return resolveAiProviderConfig(process.env).geminiConfigured;
 }
 
 export function getGeminiClient() {
@@ -91,7 +92,22 @@ export async function callGeminiInteraction({
     generation_config: { temperature }
   };
 
-  return client.interactions.create(payload);
+  const { geminiTimeoutMs } = resolveAiProviderConfig(process.env);
+  let timer = null;
+  try {
+    return await Promise.race([
+      client.interactions.create(payload),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error('Gemini API request timed out');
+          err.name = 'TimeoutError';
+          reject(err);
+        }, geminiTimeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
