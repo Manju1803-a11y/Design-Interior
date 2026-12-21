@@ -444,10 +444,11 @@ export function AdminLoginPage({
               <div className="form-group">
                 <label className="form-label" style={{ color: '#D4D0C8' }}>Admin Email / Employee ID</label>
                 <input
-                  type="email"
+                  type="text"
+                  autoComplete="username"
                   className="form-input"
                   required
-                  placeholder="staff@dezinestreet.in"
+                  placeholder="staff@dezinestreet.in or EMP-001"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   style={{ background: '#111111', borderColor: 'rgba(255,255,255,0.16)', color: '#FFFFFF' }}

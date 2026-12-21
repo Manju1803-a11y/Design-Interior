@@ -144,14 +144,16 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
 
   const submitAuth = async (e, portalOverride) => {
     if (e) e.preventDefault();
+    if (busy) return;
     setAuthError('');
     setBusy(true);
     try {
       const portal = portalOverride || (section === 'admin-auth' ? 'admin' : 'customer');
       const endpoint = authMode === 'register' && section === 'customer-auth' ? '/api/auth/register' : '/api/auth/login';
+      const trimmedEmail = String(email || '').trim();
       const body = endpoint.includes('register')
-        ? { name, email, password, phone, city }
-        : { email, password, portal, rememberMe };
+        ? { name: String(name || '').trim(), email: trimmedEmail, password, phone, city }
+        : { email: trimmedEmail, password, portal, rememberMe };
 
       const res = await fetch(API + endpoint, {
         method: 'POST',

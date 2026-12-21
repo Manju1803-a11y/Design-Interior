@@ -51,3 +51,11 @@ services:
         sync: false
       - key: ENABLE_DEMO_SEED
         value: "false"
+      - key: ENABLE_ADMIN_BOOTSTRAP
+        value: "false"
+      - key: ADMIN_BOOTSTRAP_EMAIL
+        sync: false
+      - key: ADMIN_BOOTSTRAP_PASSWORD
+        sync: false
+      - key: ADMIN_BOOTSTRAP_NAME
+        sync: false

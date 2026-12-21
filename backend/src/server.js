@@ -55,7 +55,8 @@ import {
 import { analyseFloorPlan } from './services/floorPlanAnalysisService.js';
 import { retrieveKnowledgeChunks } from './services/knowledgeRetrievalService.js';
 import { seedIfEmpty } from '../prisma/seed.js';
-import { assertValidEnvironment, getPublicEnvSummary } from './config/env.js';
+import { assertValidEnvironment, getPublicEnvSummary, isEmailDeliveryConfigured } from './config/env.js';
+import { runAdminBootstrap } from './services/adminBootstrapService.js';
 
 const envConfig = assertValidEnvironment(process.env);
 const __filename = fileURLToPath(import.meta.url);
@@ -291,36 +292,75 @@ app.get('/api/public/packages', async (_req, res) => {
 
 // ── AUTHENTICATION & ACCOUNT PROFILE ───────────────────────────────────────────
 app.post('/api/auth/login', loginLimiter, async (req, res) => {
+  const rawIdentifier =
+    typeof req.body?.email === 'string'
+      ? req.body.email.trim()
+      : typeof req.body?.employeeId === 'string'
+        ? req.body.employeeId.trim()
+        : '';
+
   const schema = z.object({
-    email: z.string().email(),
-    password: z.string().min(8),
+    identifier: z.string().min(1, 'Email or Employee ID is required'),
+    password: z.string().min(8, 'Password must be at least 8 characters'),
     portal: z.enum(['customer', 'admin']).optional(),
     rememberMe: z.boolean().optional()
   });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ message: 'Enter a valid email and password (minimum 8 characters)' });
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email.toLowerCase() } });
-  if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
-    return res.status(401).json({ message: 'Incorrect email or password' });
-  }
-  if (user.status !== 'ACTIVE') {
-    return res.status(403).json({ message: 'Account has been deactivated or suspended. Contact studio administrator.' });
-  }
-
-  // Enforce strict portal isolation when portal is specified
-  if (parsed.data.portal === 'customer' && !isCustomerRole(user.role)) {
-    return res.status(403).json({ message: 'Staff and administrator accounts must sign in via /admin/login.' });
-  }
-  if (parsed.data.portal === 'admin' && isCustomerRole(user.role)) {
-    return res.status(403).json({ message: 'Customer accounts must sign in via the Customer Portal (/login).' });
+  const parsed = schema.safeParse({
+    identifier: rawIdentifier,
+    password: typeof req.body?.password === 'string' ? req.body.password : '',
+    portal: req.body?.portal,
+    rememberMe: req.body?.rememberMe
+  });
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Enter a valid email or employee ID and password (minimum 8 characters)' });
   }
 
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  const token = issueAuthToken(user, Boolean(parsed.data.rememberMe));
-  const permissions = await loadUserPermissionsPayload(user);
-  await recordAudit(user.id, 'USER_LOGIN', 'User', user.id, `${user.role} signed in (${parsed.data.portal || 'direct'})`);
-  res.json({ token, user: safeUser(user), permissions });
+  const identifier = parsed.data.identifier;
+  const looksLikeEmail = identifier.includes('@');
+  if (looksLikeEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
+    return res.status(400).json({ message: 'Enter a valid email address and password (minimum 8 characters)' });
+  }
+  if (!looksLikeEmail && parsed.data.portal === 'customer') {
+    return res.status(400).json({ message: 'Enter a valid email address and password (minimum 8 characters)' });
+  }
+
+  try {
+    const user = looksLikeEmail
+      ? await prisma.user.findUnique({ where: { email: identifier.toLowerCase() } })
+      : await prisma.user.findFirst({
+          where: {
+            OR: [
+              { employeeCode: identifier },
+              { employeeCode: identifier.toUpperCase() }
+            ]
+          }
+        });
+
+    if (!user || !user.passwordHash || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
+      return res.status(401).json({ message: 'Incorrect email or password' });
+    }
+    if (user.status !== 'ACTIVE') {
+      return res.status(403).json({ message: 'Account has been deactivated or suspended. Contact studio administrator.' });
+    }
+
+    // Enforce strict portal isolation when portal is specified
+    if (parsed.data.portal === 'customer' && !isCustomerRole(user.role)) {
+      return res.status(403).json({ message: 'Staff and administrator accounts must sign in via /admin/login.' });
+    }
+    if (parsed.data.portal === 'admin' && isCustomerRole(user.role)) {
+      return res.status(403).json({ message: 'Customer accounts must sign in via the Customer Portal (/login).' });
+    }
+
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    const token = issueAuthToken(user, Boolean(parsed.data.rememberMe));
+    const permissions = await loadUserPermissionsPayload(user);
+    await recordAudit(user.id, 'USER_LOGIN', 'User', user.id, `${user.role} signed in (${parsed.data.portal || 'direct'})`);
+    return res.json({ token, user: safeUser(user), permissions });
+  } catch (err) {
+    console.error('[auth] Login service error:', isProd ? err.message : err);
+    return res.status(503).json({ message: 'Authentication service is temporarily unavailable. Please try again shortly.' });
+  }
 });
 
 app.post('/api/auth/logout', auth(), async (req, res) => {
@@ -333,10 +373,18 @@ app.post('/api/auth/logout', auth(), async (req, res) => {
 });
 
 app.post('/api/auth/forgot-password', resetLimiter, async (req, res) => {
-  const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
+  const normalizedEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const parsed = z.object({ email: z.string().email() }).safeParse({ email: normalizedEmail });
   if (!parsed.success) return res.status(400).json({ message: 'Enter a valid email address.' });
+
+  if (isProd && !isEmailDeliveryConfigured(process.env)) {
+    return res.status(503).json({
+      message: 'Password reset email delivery is not configured on this server. Contact your studio administrator.'
+    });
+  }
+
   const genericMsg = 'If an account matches that email, password reset instructions have been issued.';
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email.toLowerCase() } });
+  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   if (!user) {
     return res.json({ message: genericMsg });
   }
@@ -355,7 +403,7 @@ app.post('/api/auth/forgot-password', resetLimiter, async (req, res) => {
 
 app.post('/api/auth/reset-password', resetLimiter, async (req, res) => {
   const normalizedBody = {
-    email: req.body?.email,
+    email: typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '',
     token: req.body?.token || req.body?.resetToken,
     newPassword: req.body?.newPassword
   };
@@ -2595,12 +2643,15 @@ async function startServer() {
   }
 
   try {
+    await seedRbacIfEmpty();
+    if (envConfig.enableAdminBootstrap) {
+      await runAdminBootstrap({ env: process.env, prisma });
+    }
     if (envConfig.enableDemoSeed) {
       await seedIfEmpty();
     } else {
       console.log('[seed] Demo seeding skipped (ENABLE_DEMO_SEED is disabled).');
     }
-    await seedRbacIfEmpty();
   } catch (err) {
     console.error('[seed] Initialization warning:', err.message);
   }

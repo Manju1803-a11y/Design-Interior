@@ -8,6 +8,7 @@
   "scripts": {
     "build": "npm install --include=dev --prefix backend && npm install --include=dev --prefix frontend && node backend/scripts/prepare-db.js && npm run build --prefix frontend",
     "start": "node backend/src/server.js",
+    "bootstrap:admin": "npm run bootstrap:admin --prefix backend",
     "test": "npm test --prefix backend"
   }
 }

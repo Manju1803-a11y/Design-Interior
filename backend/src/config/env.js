@@ -38,6 +38,14 @@ export function parseOriginsList(...rawValues) {
   return origins;
 }
 
+export function isEmailDeliveryConfigured(env = process.env) {
+  return Boolean(
+    (String(env.SMTP_HOST || '').trim() && String(env.SMTP_USER || '').trim() && String(env.SMTP_PASS || '').trim()) ||
+    String(env.RESEND_API_KEY || '').trim() ||
+    String(env.SENDGRID_API_KEY || '').trim()
+  );
+}
+
 export function isMetaIntegrationEnabled(env = process.env) {
   return Boolean(
     String(env.META_APP_ID || '').trim() &&
@@ -223,6 +231,8 @@ export function validateEnvironment(env = process.env) {
     jwtSecret,
     jwtConfigured: Boolean(String(env.JWT_SECRET || '').trim().length >= MIN_JWT_SECRET_LENGTH),
     enableDemoSeed,
+    enableAdminBootstrap: parseBooleanEnv(env.ENABLE_ADMIN_BOOTSTRAP, false),
+    emailDeliveryConfigured: isEmailDeliveryConfigured(env),
     allowedOrigins,
     meta: {
       enabled: metaEnabled,
@@ -247,6 +257,8 @@ export function getPublicEnvSummary(env = process.env) {
     metaIntegrationEnabled: cfg.meta.enabled,
     metaEncryptionConfigured: cfg.meta.encryptionConfigured,
     demoSeedEnabled: cfg.enableDemoSeed,
+    adminBootstrapEnabled: cfg.enableAdminBootstrap,
+    emailDeliveryConfigured: cfg.emailDeliveryConfigured,
     corsOriginsConfigured: cfg.allowedOrigins.length > 0,
     ai: {
       openaiConfigured: cfg.ai.openaiConfigured,
