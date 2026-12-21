@@ -232,6 +232,34 @@ test('INTERIO360 Security, Isolation, Estimation, Proposal & Payment Suite', asy
     assert.equal(conv.body.lead.stage, 'CONVERTED');
   });
 
+  await t.test('10b. CRM Lead CRUD supports list, update, and protected delete', async () => {
+    const uniq = Date.now();
+    const email = `crud.lead.${uniq}@example.com`;
+    const created = await req('/api/crm/leads', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'CRUD Lead', email, phone: `97${String(uniq).slice(-8)}`, city: 'Bengaluru', budget: 900000 })
+    }, adminToken);
+    assert.equal(created.status, 201);
+
+    const list = await req('/api/crm/leads?search=CRUD%20Lead', {}, adminToken);
+    assert.equal(list.status, 200);
+    assert.ok(list.body.some((lead) => lead.id === created.body.id));
+
+    const updated = await req(`/api/crm/leads/${created.body.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'CRUD Lead Updated', budget: 1250000, priority: 'HIGH' })
+    }, adminToken);
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.name, 'CRUD Lead Updated');
+    assert.equal(updated.body.budget, 1250000);
+
+    const deleted = await req(`/api/crm/leads/${created.body.id}`, { method: 'DELETE' }, adminToken);
+    assert.equal(deleted.status, 200);
+    const missing = await req(`/api/crm/leads?search=CRUD%20Lead%20Updated`, {}, adminToken);
+    assert.equal(missing.status, 200);
+    assert.ok(!missing.body.some((lead) => lead.id === created.body.id));
+  });
+
   await t.test('11. GST Quotation -> Acceptance -> Immutability -> Work Order Generation', async () => {
     const custProjs = await req('/api/projects', {}, custAToken);
     const projectId = custProjs.body[0].id;

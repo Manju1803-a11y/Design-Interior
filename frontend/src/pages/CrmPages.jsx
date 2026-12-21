@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   UserPlus, Phone, Mail, MapPin, Calendar, ClipboardCheck, CheckCircle2,
   AlertTriangle, MessageSquare, ArrowRight, Plus, Clock, Building2, Filter,
-  FileSpreadsheet, Upload, ChevronDown, Download, Link2, Share2
+  FileSpreadsheet, Upload, ChevronDown, Download, Link2, Share2, Trash2
 } from 'lucide-react';
 import { PageHeader, StatCard, StatusBadge, formatINR } from '../components/UI';
 import MetaImportModal from '../components/MetaImportModal';
@@ -38,6 +38,7 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
   const laptopFileRef = useRef(null);
   const [dupLeadModal, setDupLeadModal] = useState(null);
   const [editLeadModal, setEditLeadModal] = useState(null);
+  const [deleteLeadModal, setDeleteLeadModal] = useState(null);
   const [dragLeadId, setDragLeadId] = useState(null);
   const [activeLead, setActiveLead] = useState(null);
   const [activities, setActivities] = useState([]);
@@ -173,11 +174,16 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
         method: 'PATCH',
         body: JSON.stringify({
           name: editLeadModal.name,
+          email: editLeadModal.email,
           phone: editLeadModal.phone,
           city: editLeadModal.city,
           propertyType: editLeadModal.propertyType,
+          propertyAddress: editLeadModal.propertyAddress || '',
+          areaSqft: Number(editLeadModal.areaSqft || 0),
           budget: Number(editLeadModal.budget || 0),
           priority: editLeadModal.priority,
+          score: Number(editLeadModal.score || 0),
+          expectedTimeline: editLeadModal.expectedTimeline || '',
           assignedTo: editLeadModal.assignedTo,
           followUpDate: editLeadModal.followUpDate || '',
           notes: editLeadModal.notes || ''
@@ -186,6 +192,23 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
       setEditLeadModal(null);
       notify('Lead details updated across Kanban & Table views.');
       await loadLeads();
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const deleteLead = async () => {
+    if (!deleteLeadModal || submitting) return;
+    setSubmitting(true);
+    try {
+      await api(`/api/crm/leads/${deleteLeadModal.id}`, { method: 'DELETE' });
+      setDeleteLeadModal(null);
+      if (activeLead?.id === deleteLeadModal.id) setActiveLead(null);
+      notify('Lead deleted successfully.');
+      await loadLeads();
+      if (onRefresh) onRefresh();
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -520,6 +543,16 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
                         <button className="btn btn-secondary btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => openLeadDrawer(l)}>
                           <MessageSquare size={12} /> Activity ({l.activities?.length || 0})
                         </button>
+                        {l.stage !== 'CONVERTED' && (
+                          <button
+                            className="btn-icon"
+                            style={{ width: 28, height: 28, color: 'var(--danger)' }}
+                            title={`Delete ${l.name}`}
+                            onClick={() => setDeleteLeadModal(l)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                         {!['CONVERTED', 'LOST'].includes(l.stage) && (
                           <button className="btn btn-bronze btn-sm" style={{ fontSize: 11 }} onClick={() => convertLead(l.id)}>Convert</button>
                         )}
@@ -555,6 +588,15 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button className="btn btn-secondary btn-sm" onClick={() => setEditLeadModal({ ...l })}>Edit</button>
                       <button className="btn btn-secondary btn-sm" onClick={() => openLeadDrawer(l)}>Activities ({l.activities?.length || 0})</button>
+                      {l.stage !== 'CONVERTED' && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: 'var(--danger)' }}
+                          onClick={() => setDeleteLeadModal(l)}
+                        >
+                          Delete
+                        </button>
+                      )}
                       {!['CONVERTED', 'LOST'].includes(l.stage) && (
                         <button className="btn btn-primary btn-sm" disabled={submitting} onClick={() => convertLead(l.id)}>Convert</button>
                       )}
@@ -576,7 +618,13 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
                 <h3 className="card-title">{activeLead.name} — Follow-Up & Activity Log</h3>
                 <div style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>{activeLead.email} · {activeLead.phone} · Stage: {activeLead.stage}</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setActiveLead(null)}>Close</button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="btn btn-secondary btn-sm" onClick={() => setEditLeadModal({ ...activeLead })}>Edit</button>
+                {activeLead.stage !== 'CONVERTED' && (
+                  <button className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setDeleteLeadModal(activeLead)}>Delete</button>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => setActiveLead(null)}>Close</button>
+              </div>
             </div>
 
             <form onSubmit={logActivity} style={{ background: 'var(--ivory)', padding: 14, borderRadius: 10, marginBottom: 16 }}>
@@ -713,6 +761,10 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
             <div className="grid-12">
               <div className="col-6 form-group"><label className="form-label">Name</label><input className="form-input" required value={editLeadModal.name} onChange={(e) => setEditLeadModal({ ...editLeadModal, name: e.target.value })} /></div>
               <div className="col-6 form-group"><label className="form-label">Phone</label><input className="form-input" value={editLeadModal.phone || ''} onChange={(e) => setEditLeadModal({ ...editLeadModal, phone: e.target.value })} /></div>
+              <div className="col-6 form-group"><label className="form-label">Email</label><input type="email" className="form-input" required value={editLeadModal.email || ''} onChange={(e) => setEditLeadModal({ ...editLeadModal, email: e.target.value })} /></div>
+              <div className="col-6 form-group"><label className="form-label">Property Type</label><input className="form-input" value={editLeadModal.propertyType || ''} onChange={(e) => setEditLeadModal({ ...editLeadModal, propertyType: e.target.value })} /></div>
+              <div className="col-8 form-group"><label className="form-label">Property Address</label><input className="form-input" value={editLeadModal.propertyAddress || ''} onChange={(e) => setEditLeadModal({ ...editLeadModal, propertyAddress: e.target.value })} /></div>
+              <div className="col-4 form-group"><label className="form-label">Area (sqft)</label><input type="number" min="0" className="form-input" value={editLeadModal.areaSqft || 0} onChange={(e) => setEditLeadModal({ ...editLeadModal, areaSqft: Number(e.target.value) })} /></div>
               <div className="col-4 form-group"><label className="form-label">City</label><input className="form-input" value={editLeadModal.city || ''} onChange={(e) => setEditLeadModal({ ...editLeadModal, city: e.target.value })} /></div>
               <div className="col-4 form-group"><label className="form-label">Budget (₹)</label><input type="number" className="form-input" value={editLeadModal.budget || 0} onChange={(e) => setEditLeadModal({ ...editLeadModal, budget: Number(e.target.value) })} /></div>
               <div className="col-4 form-group">
@@ -730,6 +782,28 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
               <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving...' : 'Save Changes'}</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {deleteLeadModal && (
+        <div className="modal-backdrop" onClick={() => !submitting && setDeleteLeadModal(null)}>
+          <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <Trash2 size={24} color="var(--danger)" />
+              <div>
+                <h3 className="card-title">Delete lead?</h3>
+                <p style={{ color: 'var(--text-subtle)', marginTop: 8 }}>
+                  Delete <strong>{deleteLeadModal.name}</strong> and its CRM activity history. This cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+              <button className="btn btn-secondary" disabled={submitting} onClick={() => setDeleteLeadModal(null)}>Cancel</button>
+              <button className="btn btn-secondary" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} disabled={submitting} onClick={deleteLead}>
+                {submitting ? 'Deleting...' : 'Delete Lead'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -760,6 +834,8 @@ export function LeadsCrmPage({ api, notify, onRefresh }) {
 export function FollowUpsPage({ api, notify }) {
   const [data, setData] = useState({ upcomingLeads: [], recentActivities: [] });
   const [quickAct, setQuickAct] = useState({ leadId: '', activityType: 'CALL', subject: '', outcome: '', nextFollowUpDate: '' });
+  const [editLead, setEditLead] = useState(null);
+  const [savingLead, setSavingLead] = useState(false);
 
   const load = async () => {
     try {
@@ -779,6 +855,39 @@ export function FollowUpsPage({ api, notify }) {
       notify('Follow-up recorded.');
       load();
     } catch (err) { notify(err.message, 'error'); }
+  };
+
+  const saveLead = async (e) => {
+    e.preventDefault();
+    if (!editLead || savingLead) return;
+    setSavingLead(true);
+    try {
+      await api(`/api/crm/leads/${editLead.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editLead.name,
+          ...(editLead.email ? { email: editLead.email } : {}),
+          phone: editLead.phone || '',
+          city: editLead.city || '',
+          propertyType: editLead.propertyType || '',
+          propertyAddress: editLead.propertyAddress || '',
+          areaSqft: Number(editLead.areaSqft || 0),
+          budget: Number(editLead.budget || 0),
+          priority: editLead.priority,
+          stage: editLead.stage,
+          assignedTo: editLead.assignedTo || '',
+          followUpDate: editLead.followUpDate || '',
+          notes: editLead.notes || ''
+        })
+      });
+      setEditLead(null);
+      notify('Lead details updated.');
+      await load();
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSavingLead(false);
+    }
   };
 
   return (
@@ -814,7 +923,7 @@ export function FollowUpsPage({ api, notify }) {
           <h3 className="card-title" style={{ marginBottom: 12 }}>Active Lead Callback Queue ({data.upcomingLeads.length})</h3>
           <div className="table-container">
             <table className="data-table">
-              <thead><tr><th>Lead</th><th>Phone</th><th>Stage</th><th>Priority</th><th>Follow-Up</th></tr></thead>
+              <thead><tr><th>Lead</th><th>Phone</th><th>Stage</th><th>Priority</th><th>Follow-Up</th><th>Actions</th></tr></thead>
               <tbody>
                 {data.upcomingLeads.map((l) => (
                   <tr key={l.id}>
@@ -823,6 +932,7 @@ export function FollowUpsPage({ api, notify }) {
                     <td><StatusBadge status={l.stage} /></td>
                     <td><StatusBadge status={l.priority} /></td>
                     <td className="num">{l.followUpDate || 'Unscheduled'}</td>
+                    <td><button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditLead({ ...l })}>Edit</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -846,6 +956,72 @@ export function FollowUpsPage({ api, notify }) {
           </div>
         </div>
       </div>
+
+      {editLead && (
+        <div className="modal-backdrop" onClick={() => !savingLead && setEditLead(null)}>
+          <form onSubmit={saveLead} className="modal" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+            <h3 className="card-title" style={{ marginBottom: 12 }}>Edit Lead — {editLead.name}</h3>
+            <div className="grid-12">
+              <div className="col-6 form-group">
+                <label className="form-label">Name</label>
+                <input className="form-input" required minLength={2} value={editLead.name || ''} onChange={(e) => setEditLead({ ...editLead, name: e.target.value })} />
+              </div>
+              <div className="col-6 form-group">
+                <label className="form-label">Phone</label>
+                <input className="form-input" value={editLead.phone || ''} onChange={(e) => setEditLead({ ...editLead, phone: e.target.value })} />
+              </div>
+              <div className="col-6 form-group">
+                <label className="form-label">Email</label>
+                <input type="email" className="form-input" value={editLead.email || ''} onChange={(e) => setEditLead({ ...editLead, email: e.target.value })} />
+              </div>
+              <div className="col-6 form-group">
+                <label className="form-label">City</label>
+                <input className="form-input" value={editLead.city || ''} onChange={(e) => setEditLead({ ...editLead, city: e.target.value })} />
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Stage</label>
+                <select className="form-select" value={editLead.stage} onChange={(e) => setEditLead({ ...editLead, stage: e.target.value })}>
+                  {CRM_STAGES.filter((stage) => !['LOST', 'CONVERTED'].includes(stage)).map((stage) => <option key={stage} value={stage}>{stage.replace(/_/g, ' ')}</option>)}
+                </select>
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Priority</label>
+                <select className="form-select" value={editLead.priority} onChange={(e) => setEditLead({ ...editLead, priority: e.target.value })}>
+                  <option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option><option value="URGENT">URGENT</option>
+                </select>
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Next Follow-Up</label>
+                <input type="date" className="form-input" value={editLead.followUpDate || ''} onChange={(e) => setEditLead({ ...editLead, followUpDate: e.target.value })} />
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Budget (₹)</label>
+                <input type="number" min="0" className="form-input" value={editLead.budget || 0} onChange={(e) => setEditLead({ ...editLead, budget: Number(e.target.value) })} />
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Property Type</label>
+                <input className="form-input" value={editLead.propertyType || ''} onChange={(e) => setEditLead({ ...editLead, propertyType: e.target.value })} />
+              </div>
+              <div className="col-4 form-group">
+                <label className="form-label">Area (sqft)</label>
+                <input type="number" min="0" className="form-input" value={editLead.areaSqft || 0} onChange={(e) => setEditLead({ ...editLead, areaSqft: Number(e.target.value) })} />
+              </div>
+              <div className="col-12 form-group">
+                <label className="form-label">Assigned Executive</label>
+                <input className="form-input" value={editLead.assignedTo || ''} onChange={(e) => setEditLead({ ...editLead, assignedTo: e.target.value })} />
+              </div>
+              <div className="col-12 form-group">
+                <label className="form-label">Notes</label>
+                <textarea className="form-textarea" rows={2} value={editLead.notes || ''} onChange={(e) => setEditLead({ ...editLead, notes: e.target.value })} />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" disabled={savingLead} onClick={() => setEditLead(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={savingLead}>{savingLead ? 'Saving...' : 'Save Changes'}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -126,9 +126,12 @@ export default function CostEstimationPage({ projects = [], activeProject, api, 
         <StatCard label="Final Quotation Total" value={formatINR(est.finalValue)} icon={CheckCircle2} />
       </div>
 
-      {/* BASIC / STANDARD / PREMIUM Side-by-Side Comparison */}
+      {/* Q1 Standard / Q2 Premium / Q3 Luxury Independent Side-by-Side Comparison */}
       <div className="card" style={{ marginBottom: 18 }}>
-        <h3 className="card-title" style={{ marginBottom: 12 }}>Package Comparison (BASIC vs STANDARD vs PREMIUM)</h3>
+        <h3 className="card-title" style={{ marginBottom: 4 }}>Independent Package Comparison (Q1 Standard vs Q2 Premium vs Q3 Luxury)</h3>
+        <p style={{ fontSize: 12.5, color: 'var(--text-subtle)', marginBottom: 14 }}>
+          Each package is calculated independently using its own material SKUs, hardware systems, and trade labour rates.
+        </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
           {pkgs.map((pkg) => (
             <div
@@ -136,22 +139,35 @@ export default function CostEstimationPage({ projects = [], activeProject, api, 
               style={{
                 padding: 16,
                 borderRadius: 12,
-                border: pkg.tier === 'STANDARD' ? '2px solid #10B981' : '1px solid var(--border)',
-                background: pkg.tier === 'STANDARD' ? 'rgba(16,185,129,0.05)' : 'var(--surface)'
+                border: pkg.code === 'Q2' ? '2px solid #87A96B' : '1px solid var(--border)',
+                background: pkg.code === 'Q2' ? 'rgba(135,169,107,0.07)' : 'var(--surface)'
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <strong style={{ fontSize: 15 }}>{pkg.tier}</strong>
-                {pkg.tier === 'STANDARD' && <span className="badge badge-success">Recommended</span>}
+                <strong style={{ fontSize: 15, color: '#5A3E2B' }}>{pkg.tier}</strong>
+                {pkg.code === 'Q2' && <span className="badge badge-success">Recommended</span>}
               </div>
-              <p style={{ fontSize: 12, color: 'var(--text-subtle)', minHeight: 36 }}>{pkg.spec}</p>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#10233E', margin: '10px 0' }} className="num">
+              <p style={{ fontSize: 12, color: 'var(--text-subtle)', marginBottom: 6 }}>{pkg.spec}</p>
+              {pkg.materialSpec && (
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', background: 'var(--ivory)', padding: '6px 8px', borderRadius: 8, marginBottom: 6 }}>
+                  <strong>Materials:</strong> {pkg.materialSpec}
+                </div>
+              )}
+              {pkg.furnitureSpec && (
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', background: 'var(--ivory)', padding: '6px 8px', borderRadius: 8, marginBottom: 8 }}>
+                  <strong>Hardware:</strong> {pkg.furnitureSpec}
+                </div>
+              )}
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#5A3E2B', margin: '10px 0' }} className="num">
                 {formatINR(pkg.finalValue)}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-subtle)', display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <div>Materials: <strong>{formatINR(pkg.materialCost)}</strong></div>
                 <div>Labour: <strong>{formatINR(pkg.labourCost)}</strong></div>
-                <div>GST: <strong>{formatINR(pkg.gstAmount)}</strong></div>
+                <div>Installation &amp; Transport: <strong>{formatINR((pkg.installationCharges || 0) + (pkg.transportationCharges || 0))}</strong></div>
+                <div>Design, PM &amp; Overheads: <strong>{formatINR(pkg.otherCharges || 0)}</strong></div>
+                <div>Taxable Subtotal: <strong>{formatINR(pkg.taxableValue)}</strong></div>
+                <div>GST (18%): <strong>{formatINR(pkg.gstAmount)}</strong></div>
               </div>
             </div>
           ))}

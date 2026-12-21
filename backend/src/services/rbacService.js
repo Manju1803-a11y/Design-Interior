@@ -70,7 +70,7 @@ export const BASELINE_ROLES = [
     permissions: expandRole([
       ['dashboard', ['VIEW', 'EXPORT'], 'COMPANY'],
       ['analytics', ['VIEW', 'EXPORT'], 'COMPANY'],
-      ['leads', ['VIEW', 'CREATE', 'EDIT', 'ASSIGN', 'EXPORT'], 'COMPANY'],
+      ['leads', ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'ASSIGN', 'EXPORT'], 'COMPANY'],
       ['followups', ['VIEW', 'CREATE', 'EDIT'], 'COMPANY'],
       ['site_visits', ['VIEW', 'CREATE', 'EDIT', 'ASSIGN'], 'COMPANY'],
       ['customers', ['VIEW', 'CREATE', 'EDIT'], 'COMPANY'],
@@ -91,7 +91,7 @@ export const BASELINE_ROLES = [
     permissions: expandRole([
       ['dashboard', ['VIEW'], 'ASSIGNED'],
       ['analytics', ['VIEW'], 'ASSIGNED'],
-      ['leads', ['VIEW', 'CREATE', 'EDIT', 'ASSIGN'], 'ASSIGNED'],
+      ['leads', ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'ASSIGN'], 'ASSIGNED'],
       ['followups', ['VIEW', 'CREATE', 'EDIT'], 'ASSIGNED'],
       ['site_visits', ['VIEW', 'CREATE', 'EDIT'], 'ASSIGNED'],
       ['customers', ['VIEW', 'CREATE'], 'ASSIGNED'],

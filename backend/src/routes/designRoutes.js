@@ -8,6 +8,7 @@ import { auth, recordAudit, accessibleProject } from '../middleware/auth.js';
 import { prisma, STAFF_ROLES } from '../utils/roles.js';
 import { calculateProjectQuantities, round2 } from '../services/quantityEngine.js';
 import { computeProjectCosting } from '../services/costingEngine.js';
+import { executeSceneModification } from '../services/aiSceneModifier.js';
 import {
   callGeminiInteraction,
   DEFAULT_GEMINI_MODEL,
@@ -27,11 +28,16 @@ export const DESIGN_STYLES = [
   'Contemporary',
   'Minimalist',
   'Scandinavian',
-  'Luxury',
-  'Industrial',
-  'Traditional',
   'Japandi',
-  'Modern Classic'
+  'Luxury',
+  'Classic',
+  'Modern Classic',
+  'Industrial',
+  'Bohemian',
+  'Art Deco',
+  'Traditional Indian',
+  'Organic Modern',
+  'Coastal'
 ];
 
 const STYLE_PALETTES = {
@@ -39,11 +45,16 @@ const STYLE_PALETTES = {
   Contemporary: { wallColor: '#F7F5F0', floorColor: '#C89D66', primaryWood: '#8D714D', accent: '#3B4D42', floorTexture: 'tile', wallTexture: 'paint' },
   Minimalist: { wallColor: '#FAFAFA', floorColor: '#D8D3C8', primaryWood: '#C4B097', accent: '#4A4A48', floorTexture: 'tile', wallTexture: 'paint' },
   Scandinavian: { wallColor: '#F9F8F4', floorColor: '#D6B892', primaryWood: '#C9A982', accent: '#7D8E7E', floorTexture: 'wood', wallTexture: 'paint' },
-  Luxury: { wallColor: '#F4F0E8', floorColor: '#E8E2D5', primaryWood: '#4A3525', accent: '#B89A5B', floorTexture: 'marble', wallTexture: 'paint' },
-  Industrial: { wallColor: '#E2E0DC', floorColor: '#7A7874', primaryWood: '#5A4331', accent: '#2B2B2B', floorTexture: 'tile', wallTexture: 'paint' },
-  Traditional: { wallColor: '#F6EFE2', floorColor: '#B98E5C', primaryWood: '#6E472B', accent: '#8B3A2B', floorTexture: 'wood', wallTexture: 'paint' },
   Japandi: { wallColor: '#F4F1EA', floorColor: '#C8B092', primaryWood: '#9E8264', accent: '#485247', floorTexture: 'wood', wallTexture: 'paint' },
-  'Modern Classic': { wallColor: '#F7F4EE', floorColor: '#D6C8B4', primaryWood: '#5E4633', accent: '#1F3A52', floorTexture: 'marble', wallTexture: 'paint' }
+  Luxury: { wallColor: '#F4F0E8', floorColor: '#E8E2D5', primaryWood: '#4A3525', accent: '#B89A5B', floorTexture: 'marble', wallTexture: 'paint' },
+  Classic: { wallColor: '#F6F1E7', floorColor: '#C4A681', primaryWood: '#6B4423', accent: '#7B3F2E', floorTexture: 'wood', wallTexture: 'paint' },
+  'Modern Classic': { wallColor: '#F7F4EE', floorColor: '#D6C8B4', primaryWood: '#5E4633', accent: '#1F3A52', floorTexture: 'marble', wallTexture: 'paint' },
+  Industrial: { wallColor: '#E2E0DC', floorColor: '#7A7874', primaryWood: '#5A4331', accent: '#2B2B2B', floorTexture: 'tile', wallTexture: 'paint' },
+  Bohemian: { wallColor: '#F7EFE4', floorColor: '#C99B6B', primaryWood: '#8B5A3C', accent: '#B86B4B', floorTexture: 'wood', wallTexture: 'paint' },
+  'Art Deco': { wallColor: '#F3EFE6', floorColor: '#DCD2C0', primaryWood: '#3A2A20', accent: '#C59B43', floorTexture: 'marble', wallTexture: 'paint' },
+  'Traditional Indian': { wallColor: '#F6EFE2', floorColor: '#B98E5C', primaryWood: '#6E472B', accent: '#8B3A2B', floorTexture: 'wood', wallTexture: 'paint' },
+  'Organic Modern': { wallColor: '#EFE8DF', floorColor: '#C5B69F', primaryWood: '#5A3E2B', accent: '#87A96B', floorTexture: 'wood', wallTexture: 'paint' },
+  Coastal: { wallColor: '#F7FAFC', floorColor: '#DECBA4', primaryWood: '#B59B78', accent: '#5A8CA8', floorTexture: 'wood', wallTexture: 'paint' }
 };
 
 function buildRoomGeometryItems(room, style, variationIdx = 0) {
@@ -133,7 +144,7 @@ router.post('/generate', auth(), async (req, res) => {
 
   const [project, materials, configSetting] = await Promise.all([
     prisma.project.findUnique({ where: { id: acc.id }, include: { rooms: true, designs: { orderBy: { version: 'desc' }, take: 1 } } }),
-    prisma.material.findMany({ include: { supplier: { select: { id: true, name: true } } } }),
+    prisma.material.findMany({ where: { companyId: acc.companyId || 'default' }, include: { supplier: { select: { id: true, name: true } } } }),
     prisma.systemSetting.findUnique({ where: { key: 'estimation_config' } })
   ]);
   if (!project) return res.status(404).json({ message: 'Project not found.' });
@@ -230,6 +241,66 @@ router.post('/generate', auth(), async (req, res) => {
     style,
     variations: createdVariations
   });
+});
+
+// ── POST /api/design/apply-instruction (Real AI 2D/3D Scene Mutation) ─────────
+router.post('/apply-instruction', auth(), async (req, res) => {
+  const schema = z.object({
+    projectId: z.string().min(1),
+    instruction: z.string().min(3).max(1000),
+    roomId: z.string().optional().nullable()
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Valid projectId and design instruction are required.' });
+
+  const acc = await accessibleProject(parsed.data.projectId, req.user, 'projects', 'VIEW');
+  if (!acc) return res.status(403).json({ message: 'Access denied to this project.' });
+
+  const result = await executeSceneModification({
+    projectId: acc.id,
+    instruction: parsed.data.instruction,
+    user: req.user,
+    roomId: parsed.data.roomId || null
+  });
+  if (!result.applied) {
+    return res.status(422).json({ message: result.reason || 'Instruction could not be mapped to a 2D/3D modification.' });
+  }
+  res.status(201).json(result);
+});
+
+// ── POST /api/design/undo/:projectId (Revert to previous DesignVersion) ───────
+router.post('/undo/:projectId', auth(), async (req, res) => {
+  const acc = await accessibleProject(req.params.projectId, req.user, 'projects', 'VIEW');
+  if (!acc) return res.status(403).json({ message: 'Access denied.' });
+
+  const versions = await prisma.designVersion.findMany({
+    where: { projectId: acc.id },
+    orderBy: { version: 'desc' },
+    take: 2
+  });
+  if (versions.length < 2) {
+    return res.status(400).json({ message: 'No previous design version available to undo.' });
+  }
+  const previous = versions[1];
+  const restored = await prisma.designVersion.create({
+    data: {
+      projectId: acc.id,
+      roomId: previous.roomId,
+      version: versions[0].version + 1,
+      title: `Restored v${previous.version} (${previous.title})`,
+      status: 'DRAFT',
+      canvasData: previous.canvasData,
+      estimatedCost: previous.estimatedCost,
+      createdBy: req.user.name
+    }
+  });
+  await recordAudit(req.user.id, 'DESIGN_UNDO_RESTORED', 'DesignVersion', restored.id, `Restored v${previous.version}`);
+  res.json({ restored, canvasData: restored.canvasData });
+});
+
+// ── GET /api/design/styles ────────────────────────────────────────────────────
+router.get('/styles/library', auth(), (_req, res) => {
+  res.json(DESIGN_STYLES.map((name) => ({ name, ...STYLE_PALETTES[name] })));
 });
 
 // ── GET /api/design/:id ───────────────────────────────────────────────────────

@@ -181,7 +181,7 @@ export async function seedDatabase() {
   const materials = [];
   for (const m of materialSpecs) {
     const mat = await prisma.material.upsert({
-      where: { sku: m.sku },
+      where: { companyId_sku: { companyId: 'default', sku: m.sku } },
       update: m,
       create: m
     });

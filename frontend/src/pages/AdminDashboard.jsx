@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   FolderKanban, Users, Compass, Calculator, DollarSign, Plus, RefreshCw,
   LayoutGrid, List, Search, Bot, AlertTriangle, FileText, UserPlus, Briefcase,
@@ -57,14 +57,17 @@ export default function AdminDashboard({
   const [filteredDash, setFilteredDash] = useState(null);
   const [loadingFilter, setLoadingFilter] = useState(false);
   const [apiError, setApiError] = useState('');
+  const filterRequestRef = useRef(0);
 
   const [erpLive, setErpLive] = useState({ crm: null, workOrders: [], quotations: [], siteVisits: [] });
 
   const fetchFilteredDashboard = useCallback(async (rangeVal, fromVal, toVal) => {
     if (!api) return;
+    const requestId = ++filterRequestRef.current;
     if (rangeVal === 'all' && !fromVal && !toVal) {
       setFilteredDash(null);
       setApiError('');
+      setLoadingFilter(false);
       return;
     }
     setLoadingFilter(true);
@@ -75,11 +78,13 @@ export default function AdminDashboard({
       if (fromVal) qs.set('from', fromVal);
       if (toVal) qs.set('to', toVal);
       const res = await api(`/api/dashboard?${qs.toString()}`);
-      setFilteredDash(res);
+      if (requestId === filterRequestRef.current) setFilteredDash(res);
     } catch (err) {
-      setApiError(err.message || 'Failed to load filtered analytics');
+      if (requestId === filterRequestRef.current) {
+        setApiError(err.message || 'Failed to load filtered analytics');
+      }
     } finally {
-      setLoadingFilter(false);
+      if (requestId === filterRequestRef.current) setLoadingFilter(false);
     }
   }, [api]);
 
@@ -160,23 +165,24 @@ export default function AdminDashboard({
 
   return (
     <div className="ds-fade-in">
-      <PageHeader
-        title={`Welcome back, ${user?.name || 'Administrator'}`}
-        subtitle={`DEZINE STREET Command Center · ${todayLabel} · ${user?.role?.replace(/_/g, ' ')}`}
-        actions={
-          <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleRefreshAll}>
-              <RefreshCw size={14} /> Refresh
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenCreateCustomer}>
-              <UserPlus size={14} /> Add Customer
-            </button>
-            <button type="button" className="btn btn-gradient btn-sm" onClick={onOpenCreateProject}>
-              <Plus size={14} /> New Project
-            </button>
-          </>
-        }
-      />
+      <section className="ai-dashboard-hero">
+        <div>
+          <span className="ai-dashboard-kicker">DEZINE STREET COMMAND CENTER</span>
+          <h1><span>Ai</span><strong>Dashboard</strong></h1>
+          <p>{todayLabel} · {user?.role?.replace(/_/g, ' ') || 'Administrator'}</p>
+        </div>
+        <div className="ai-dashboard-actions">
+          <button type="button" className="ai-hero-action" onClick={handleRefreshAll} title="Refresh dashboard">
+            <RefreshCw size={16} /> <span>Refresh</span>
+          </button>
+          <button type="button" className="ai-hero-action" onClick={onOpenCreateCustomer}>
+            <UserPlus size={16} /> <span>Add Customer</span>
+          </button>
+          <button type="button" className="ai-hero-primary" onClick={onOpenCreateProject}>
+            <Plus size={16} /> <span>New Project</span>
+          </button>
+        </div>
+      </section>
 
       {/* Unified Command Center Date Range Filter Bar */}
       <div className="card" style={{ padding: '12px 16px', marginBottom: 18, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }} data-testid="command-center-filter-bar">
@@ -256,38 +262,76 @@ export default function AdminDashboard({
         <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate('AI Assistant')}><Bot size={14} /> AI Design Assistant</button>
       </div>
 
-      {/* Top Live KPI Cards covering all 10 Executive ERP KPIs */}
-      <div className="stats-grid" data-testid="command-center-kpis">
-        <StatCard
-          label="Total Customers & Leads"
-          value={`${metrics.customers ?? 0} / ${metrics.leads ?? 0}`}
-          meta={`${metrics.leadConversionRate ?? erpLive.crm?.conversionRate ?? 0}% lead conversion rate`}
-          icon={Users}
-          accent="bronze"
-          onClick={() => onNavigate('Leads')}
-        />
-        <StatCard
-          label="Active & Completed Projects"
-          value={`${metrics.activeProjects ?? 0} Active`}
-          meta={`${metrics.completedProjects ?? 0} completed · ${metrics.pendingDesignApprovals ?? 0} pending design approvals`}
-          icon={FolderKanban}
-          accent="sage"
-          onClick={() => onNavigate('Projects')}
-        />
-        <StatCard
-          label="Estimated Project Value"
-          value={formatINR(metrics.totalEstimatedValue || metrics.totalBudget || 0)}
-          meta={`Collected: ${formatINR(metrics.amountPaid || 0)} · Labour: ${formatINR(metrics.labourExpenses || 0)}`}
-          icon={DollarSign}
-          onClick={() => onNavigate('Cost Estimation')}
-        />
-        <StatCard
-          label="BOM / BOQ & Procurement"
-          value={`${metrics.generatedBomReports ?? 0} BOM / ${metrics.generatedBoqReports ?? 0} BOQ`}
-          meta={`POs: ${metrics.procurementPendingCount ?? 0} active · ${metrics.procurementReceivedCount ?? 0} received`}
-          icon={Briefcase}
-          onClick={() => onNavigate('BOQ & BOM')}
-        />
+      {/* AI-inspired executive overview */}
+      <div className="ai-overview-grid" data-testid="command-center-kpis">
+        <div className="stats-grid ai-kpi-grid">
+          <StatCard
+            label="Customers & Leads"
+            value={`${metrics.customers ?? 0} / ${metrics.leads ?? 0}`}
+            meta={`${metrics.leadConversionRate ?? erpLive.crm?.conversionRate ?? 0}% lead conversion`}
+            icon={Users}
+            accent="sage"
+            onClick={() => onNavigate('Leads')}
+          />
+          <StatCard
+            label="Projects"
+            value={`${metrics.activeProjects ?? 0} Active`}
+            meta={`${metrics.completedProjects ?? 0} completed · ${metrics.pendingDesignApprovals ?? 0} approvals`}
+            icon={FolderKanban}
+            accent="bronze"
+            onClick={() => onNavigate('Projects')}
+          />
+          <StatCard
+            label="Project Value"
+            value={formatINR(metrics.totalEstimatedValue || metrics.totalBudget || 0)}
+            meta={`Collected ${formatINR(metrics.amountPaid || 0)}`}
+            icon={DollarSign}
+            accent="sage"
+            onClick={() => onNavigate('Cost Estimation')}
+          />
+          <StatCard
+            label="BOM / BOQ"
+            value={`${metrics.generatedBomReports ?? 0} / ${metrics.generatedBoqReports ?? 0}`}
+            meta={`${metrics.procurementPendingCount ?? 0} POs pending`}
+            icon={Briefcase}
+            accent="bronze"
+            onClick={() => onNavigate('BOQ & BOM')}
+          />
+        </div>
+
+        <aside className="ai-insight-card">
+          <div className="ai-insight-header">
+            <div className="ai-insight-brand"><span><Bot size={15} /></span><strong>Sage AI</strong></div>
+            <button type="button" className="ai-insight-more" onClick={() => onNavigate('AI Assistant')}><ArrowRight size={15} /></button>
+          </div>
+          <div className="ai-insight-message">
+            <span className="ai-insight-avatar"><Bot size={13} /></span>
+            <p>You have <strong>{formatINR(metrics.amountPaid || 0)}</strong> collected this month across your active projects.</p>
+          </div>
+          <div className="ai-insight-chart">
+            {revenueTrends.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={revenueTrends.slice(-8)} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="aiAreaFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#87A96B" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#87A96B" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="month" hide />
+                  <YAxis hide />
+                  <Tooltip formatter={(v) => formatINR(v)} />
+                  <Area type="monotone" dataKey="collected" stroke="#87A96B" strokeWidth={2.5} fill="url(#aiAreaFill)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="ai-insight-empty">Live revenue data will appear here.</div>
+            )}
+          </div>
+          <button type="button" className="ai-insight-button" onClick={() => onNavigate('AI Assistant')}>
+            Open AI Assistant <ArrowRight size={14} />
+          </button>
+        </aside>
       </div>
 
       {/* Row 1 Charts: Lead Conversion Funnel + Project Progress Donut + Upcoming Site Visits */}

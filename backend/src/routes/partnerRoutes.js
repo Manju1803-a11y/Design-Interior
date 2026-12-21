@@ -6,9 +6,9 @@ import { prisma, STAFF_ROLES, PROCUREMENT_ROLES, FINANCE_ROLES, makeDocNumber } 
 const router = express.Router();
 
 // Dedicated Vendors (Service/Execution Contractors) & Suppliers (Material Wholesalers)
-router.get('/vendors', auth(), requirePermission('vendors', 'VIEW'), async (_req, res) => {
+router.get('/vendors', auth(), requirePermission('vendors', 'VIEW'), async (req, res) => {
   const vendors = await prisma.vendor.findMany({
-    where: { partnerType: 'VENDOR' },
+    where: { companyId: req.user.companyId || 'default', partnerType: 'VENDOR' },
     include: {
       workOrders: { select: { id: true, workOrderNumber: true, totalAmount: true, status: true } },
       vendorPayments: { orderBy: { paymentDate: 'desc' } },
@@ -19,9 +19,9 @@ router.get('/vendors', auth(), requirePermission('vendors', 'VIEW'), async (_req
   res.json(vendors);
 });
 
-router.get('/suppliers', auth(), requirePermission('vendors', 'VIEW'), async (_req, res) => {
+router.get('/suppliers', auth(), requirePermission('vendors', 'VIEW'), async (req, res) => {
   const suppliers = await prisma.vendor.findMany({
-    where: { partnerType: 'SUPPLIER' },
+    where: { companyId: req.user.companyId || 'default', partnerType: 'SUPPLIER' },
     include: {
       materials: { select: { id: true, sku: true, name: true, category: true, unit: true, costPrice: true, unitPrice: true, stockQty: true } },
       purchaseOrders: { select: { id: true, poNumber: true, totalAmount: true, status: true, expectedDate: true } },
@@ -56,7 +56,7 @@ router.post('/', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT_MANAGER', 'PROCUREME
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid partner details' });
 
-  const partner = await prisma.vendor.create({ data: parsed.data });
+  const partner = await prisma.vendor.create({ data: { ...parsed.data, companyId: req.user.companyId || 'default' } });
   await recordAudit(req.user.id, `${parsed.data.partnerType}_CREATED`, 'Vendor', partner.id, partner.name);
   res.status(201).json(partner);
 });
@@ -80,6 +80,8 @@ router.patch('/:id', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT_MANAGER', 'PROCU
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid partner update' });
 
+  const existing = await prisma.vendor.findFirst({ where: { id: req.params.id, companyId: req.user.companyId || 'default' } });
+  if (!existing) return res.status(404).json({ message: 'Partner not found' });
   const updated = await prisma.vendor.update({ where: { id: req.params.id }, data: parsed.data });
   await recordAudit(req.user.id, 'PARTNER_UPDATED', 'Vendor', updated.id, updated.name);
   res.json(updated);

@@ -66,6 +66,8 @@ if (!fs.existsSync(privateUploadsDir)) fs.mkdirSync(privateUploadsDir, { recursi
 const app = express();
 const prisma = new PrismaClient();
 const isProd = process.env.NODE_ENV === 'production';
+const DEV_SANDBOX_PAYMENT_SECRET = 'test_sandbox_hmac_secret_12345';
+const DEV_SANDBOX_WEBHOOK_SECRET = 'test_rzp_webhook_secret_12345';
 
 app.set('trust proxy', 1);
 app.use(helmet({
@@ -500,7 +502,7 @@ app.get('/api/dashboard', auth(), async (req, res) => {
     !isCustomer && leadPerm.allowed
       ? prisma.lead.findMany({ where: buildLeadScopeWhere(req.user, leadPerm.scope), select: { id: true, stage: true, budget: true, source: true, createdAt: true } })
       : Promise.resolve([]),
-    prisma.material.findMany(),
+    prisma.material.findMany({ where: { companyId: req.user.companyId || 'default' } }),
     projPerm.allowed || isCustomer
       ? prisma.proposal.findMany({ where: { project: projWhere } })
       : Promise.resolve([]),
@@ -1194,7 +1196,13 @@ app.post('/api/projects', auth(), async (req, res) => {
         electricalWork: p.data.requirements.electricalWork !== false,
         plumbingWork: Boolean(p.data.requirements.plumbingWork),
         timelineWeeks: Number(p.data.requirements.timelineWeeks || 8),
-        specialNotes: p.data.requirements.specialNotes || ''
+        specialNotes: p.data.requirements.specialNotes || '',
+        propertyAddressJson: p.data.requirements.propertyAddressJson || null,
+        wizardDraftJson: p.data.requirements.wizardDraftJson || null,
+        interiorScopeJson: p.data.requirements.interiorScopeJson || null,
+        budgetJson: p.data.requirements.budgetJson || null,
+        timelineJson: p.data.requirements.timelineJson || null,
+        floorPlansJson: p.data.requirements.floorPlansJson || null
       }
     });
   }
@@ -1239,6 +1247,8 @@ app.put('/api/projects/:id', auth(), async (req, res) => {
     location: z.string().optional(),
     budget: z.coerce.number().nonnegative().optional(),
     progressPct: z.coerce.number().int().min(0).max(100).optional(),
+    propertyType: z.string().optional(),
+    areaSqft: z.coerce.number().nonnegative().optional(),
     designStyle: z.string().optional(),
     packageTier: z.string().optional(),
     startDate: z.string().optional(),
@@ -1251,6 +1261,60 @@ app.put('/api/projects/:id', auth(), async (req, res) => {
 
   const updated = await prisma.project.update({ where: { id: project.id }, data: parsed.data });
   await recordAudit(req.user.id, 'PROJECT_UPDATED', 'Project', updated.id, `${updated.projectNumber}: ${updated.status} (${updated.progressPct}%)`);
+  res.json(updated);
+});
+
+app.put('/api/projects/:id/requirements', auth(), async (req, res) => {
+  const project = await accessibleProject(req.params.id, req.user);
+  if (!project) return res.status(404).json({ message: 'Project not found' });
+
+  const data = req.body || {};
+  const updated = await prisma.projectRequirement.upsert({
+    where: { projectId: project.id },
+    create: {
+      projectId: project.id,
+      designStyle: data.designStyle || project.designStyle || 'Contemporary',
+      materialPref: data.materialPref || 'BWP Plywood & Matte Laminate',
+      colourPref: data.colourPref || 'Warm Ivory, Charcoal & Bronze',
+      furnitureReq: data.furnitureReq || '',
+      storageReq: data.storageReq || '',
+      kitchenReq: data.kitchenReq || '',
+      lightingReq: data.lightingReq || '',
+      ceilingReq: data.ceilingReq || '',
+      civilWork: Boolean(data.civilWork),
+      electricalWork: data.electricalWork !== false,
+      plumbingWork: Boolean(data.plumbingWork),
+      timelineWeeks: Number(data.timelineWeeks || 8),
+      specialNotes: data.specialNotes || '',
+      propertyAddressJson: data.propertyAddressJson || null,
+      wizardDraftJson: data.wizardDraftJson || null,
+      interiorScopeJson: data.interiorScopeJson || null,
+      budgetJson: data.budgetJson || null,
+      timelineJson: data.timelineJson || null,
+      floorPlansJson: data.floorPlansJson || null
+    },
+    update: {
+      ...(data.designStyle !== undefined ? { designStyle: data.designStyle } : {}),
+      ...(data.materialPref !== undefined ? { materialPref: data.materialPref } : {}),
+      ...(data.colourPref !== undefined ? { colourPref: data.colourPref } : {}),
+      ...(data.furnitureReq !== undefined ? { furnitureReq: data.furnitureReq } : {}),
+      ...(data.storageReq !== undefined ? { storageReq: data.storageReq } : {}),
+      ...(data.kitchenReq !== undefined ? { kitchenReq: data.kitchenReq } : {}),
+      ...(data.lightingReq !== undefined ? { lightingReq: data.lightingReq } : {}),
+      ...(data.ceilingReq !== undefined ? { ceilingReq: data.ceilingReq } : {}),
+      ...(data.civilWork !== undefined ? { civilWork: Boolean(data.civilWork) } : {}),
+      ...(data.electricalWork !== undefined ? { electricalWork: Boolean(data.electricalWork) } : {}),
+      ...(data.plumbingWork !== undefined ? { plumbingWork: Boolean(data.plumbingWork) } : {}),
+      ...(data.timelineWeeks !== undefined ? { timelineWeeks: Number(data.timelineWeeks) } : {}),
+      ...(data.specialNotes !== undefined ? { specialNotes: data.specialNotes } : {}),
+      ...(data.propertyAddressJson !== undefined ? { propertyAddressJson: data.propertyAddressJson } : {}),
+      ...(data.wizardDraftJson !== undefined ? { wizardDraftJson: data.wizardDraftJson } : {}),
+      ...(data.interiorScopeJson !== undefined ? { interiorScopeJson: data.interiorScopeJson } : {}),
+      ...(data.budgetJson !== undefined ? { budgetJson: data.budgetJson } : {}),
+      ...(data.timelineJson !== undefined ? { timelineJson: data.timelineJson } : {}),
+      ...(data.floorPlansJson !== undefined ? { floorPlansJson: data.floorPlansJson } : {})
+    }
+  });
   res.json(updated);
 });
 
@@ -1375,8 +1439,8 @@ app.patch('/api/designs/:id/status', auth(), async (req, res) => {
 });
 
 // ── MATERIALS, SHORTLISTS & VENDORS ────────────────────────────────────────────
-app.get('/api/materials', auth(), async (_req, res) => {
-  res.json(await prisma.material.findMany({ include: { supplier: { select: { id: true, name: true } } }, orderBy: { category: 'asc' } }));
+app.get('/api/materials', auth(), async (req, res) => {
+  res.json(await prisma.material.findMany({ where: { companyId: req.user.companyId || 'default' }, include: { supplier: { select: { id: true, name: true } } }, orderBy: { category: 'asc' } }));
 });
 
 app.post('/api/materials', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'ESTIMATOR']), async (req, res) => {
@@ -1397,11 +1461,13 @@ app.post('/api/materials', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'ESTIMAT
     supplierId: z.string().optional()
   }).safeParse(req.body);
   if (!p.success) return res.status(400).json({ message: 'Invalid material details' });
-  const mat = await prisma.material.create({ data: p.data });
+  const mat = await prisma.material.create({ data: { ...p.data, companyId: req.user.companyId || 'default' } });
   res.status(201).json(mat);
 });
 
 app.put('/api/materials/:id', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'ESTIMATOR']), async (req, res) => {
+  const existing = await prisma.material.findFirst({ where: { id: req.params.id, companyId: req.user.companyId || 'default' } });
+  if (!existing) return res.status(404).json({ message: 'Material not found' });
   const mat = await prisma.material.update({ where: { id: req.params.id }, data: req.body });
   res.json(mat);
 });
@@ -1409,8 +1475,10 @@ app.put('/api/materials/:id', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT', 'ESTI
 app.post('/api/projects/:id/shortlist', auth(), async (req, res) => {
   const project = await accessibleProject(req.params.id, req.user);
   if (!project) return res.status(404).json({ message: 'Project not found' });
+  const material = await prisma.material.findFirst({ where: { id: req.body.materialId, companyId: req.user.companyId || 'default' } });
+  if (!material) return res.status(404).json({ message: 'Material not found' });
   const item = await prisma.projectMaterial.create({
-    data: { projectId: project.id, materialId: req.body.materialId, roomName: req.body.roomName || 'General', quantity: Number(req.body.quantity || 1) },
+    data: { projectId: project.id, materialId: material.id, roomName: req.body.roomName || 'General', quantity: Number(req.body.quantity || 1) },
     include: { material: true }
   });
   res.status(201).json(item);
@@ -1423,12 +1491,12 @@ app.delete('/api/projects/:id/shortlist/:shortlistId', auth(), async (req, res) 
   res.json({ message: 'Removed from shortlist' });
 });
 
-app.get('/api/vendors', auth(STAFF_ROLES), async (_req, res) => {
-  res.json(await prisma.vendor.findMany({ include: { _count: { select: { materials: true, purchaseOrders: true } } }, orderBy: { name: 'asc' } }));
+app.get('/api/vendors', auth(STAFF_ROLES), async (req, res) => {
+  res.json(await prisma.vendor.findMany({ where: { companyId: req.user.companyId || 'default' }, include: { _count: { select: { materials: true, purchaseOrders: true } } }, orderBy: { name: 'asc' } }));
 });
 
 app.post('/api/vendors', auth(['SUPER_ADMIN', 'ADMIN', 'PROCUREMENT']), async (req, res) => {
-  const v = await prisma.vendor.create({ data: req.body });
+  const v = await prisma.vendor.create({ data: { ...req.body, companyId: req.user.companyId || 'default' } });
   res.status(201).json(v);
 });
 
@@ -1441,7 +1509,7 @@ app.post('/api/projects/:id/estimate', auth(), async (req, res) => {
   if (!project) return res.status(404).json({ message: 'Project not found' });
 
   const [materials, configSetting] = await Promise.all([
-    prisma.material.findMany(),
+    prisma.material.findMany({ where: { companyId: req.user.companyId || 'default' } }),
     prisma.systemSetting.findUnique({ where: { key: 'estimation_config' } })
   ]);
 
@@ -1686,7 +1754,7 @@ app.patch('/api/purchase-orders/:id/receive', auth(['SUPER_ADMIN', 'ADMIN', 'PRO
     for (const item of po.items || []) {
       if (item.sku) {
         await tx.material.updateMany({
-          where: { sku: item.sku },
+          where: { companyId: req.user.companyId || 'default', sku: item.sku },
           data: { stockQty: { increment: Number(item.qty || 0) } }
         });
       }
@@ -1702,6 +1770,7 @@ app.patch('/api/purchase-orders/:id/receive', auth(['SUPER_ADMIN', 'ADMIN', 'PRO
 function getRazorpayGatewaySecret() {
   if (process.env.RAZORPAY_KEY_SECRET) return process.env.RAZORPAY_KEY_SECRET;
   if (!isProd && process.env.PAYMENT_SANDBOX_SECRET) return process.env.PAYMENT_SANDBOX_SECRET;
+  if (!isProd) return DEV_SANDBOX_PAYMENT_SECRET;
   return null;
 }
 
@@ -1765,11 +1834,6 @@ app.post('/api/invoices/:id/razorpay-order', auth(), async (req, res) => {
     if (isProd) {
       return res.status(503).json({
         message: 'Payment gateway is not configured on this server (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET missing).'
-      });
-    }
-    if (!process.env.PAYMENT_SANDBOX_SECRET) {
-      return res.status(503).json({
-        message: 'Payment gateway credentials not configured. Configure RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET or PAYMENT_SANDBOX_SECRET for local testing.'
       });
     }
     orderId = `order_SBX_${crypto.randomBytes(8).toString('hex')}`;
@@ -1900,7 +1964,7 @@ app.post('/api/invoices/:id/verify-payment', auth(), async (req, res) => {
 });
 
 app.post('/api/payments/razorpay/webhook', async (req, res) => {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || (!isProd ? DEV_SANDBOX_WEBHOOK_SECRET : null);
   if (!webhookSecret) {
     return res.status(503).json({ message: 'Razorpay webhook secret not configured.' });
   }

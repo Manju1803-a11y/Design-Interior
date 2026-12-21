@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { auth, requirePermission, recordAudit } from '../middleware/auth.js';
 import { prisma, PROCUREMENT_ROLES, STAFF_ROLES, EXECUTION_ROLES, makeDocNumber } from '../utils/roles.js';
+import { buildProjectScopeWhere } from '../services/rbacService.js';
 
 const router = express.Router();
 
@@ -167,7 +168,9 @@ router.post('/grn', auth(PROCUREMENT_ROLES.concat(['SITE_SUPERVISOR'])), async (
 
       for (const item of poItems) {
         if (item.sku) {
-          const mat = await tx.material.findUnique({ where: { sku: item.sku } });
+          const mat = await tx.material.findUnique({
+            where: { companyId_sku: { companyId: po.vendor?.companyId || req.user.companyId || 'default', sku: item.sku } }
+          });
           if (mat) {
             const qty = Number(item.qty || 0);
             const updatedMat = await tx.material.update({
@@ -207,8 +210,9 @@ router.get('/transactions', auth(), requirePermission('inventory', 'VIEW'), asyn
   res.json(txs);
 });
 
-router.get('/issues', auth(), requirePermission('inventory', 'VIEW'), async (_req, res) => {
+router.get('/issues', auth(), requirePermission('inventory', 'VIEW'), async (req, res) => {
   const issues = await prisma.materialIssue.findMany({
+    where: { project: buildProjectScopeWhere(req.user, req.authScope) },
     include: {
       project: { select: { id: true, name: true, projectNumber: true } },
       material: { select: { id: true, sku: true, name: true, unit: true, stockQty: true } }
@@ -231,8 +235,10 @@ router.post('/issue', auth(EXECUTION_ROLES.concat(PROCUREMENT_ROLES)), async (re
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid material issue request' });
 
-  const mat = await prisma.material.findUnique({ where: { id: parsed.data.materialId } });
+  const mat = await prisma.material.findFirst({ where: { id: parsed.data.materialId, companyId: req.user.companyId || 'default' } });
   if (!mat) return res.status(404).json({ message: 'Material not found' });
+  const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, companyId: req.user.companyId || 'default' } });
+  if (!project) return res.status(404).json({ message: 'Project not found' });
 
   const totalDeduction = parsed.data.quantity + parsed.data.wastageQty;
   if (mat.stockQty < totalDeduction) {

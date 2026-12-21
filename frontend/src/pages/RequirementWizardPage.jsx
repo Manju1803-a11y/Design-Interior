@@ -1,65 +1,247 @@
-import React, { useState } from 'react';
-import { CheckCircle2, ArrowRight, ArrowLeft, Plus, Trash2, Upload, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ArrowRight, ArrowLeft, Plus, Trash2, Upload, Sparkles, MapPin, Edit3, X } from 'lucide-react';
 import { PageHeader, formatINR } from '../components/UI';
+import {
+  PROPERTY_TYPES,
+  ROOM_PRESETS,
+  BUDGET_CATEGORIES,
+  TIMELINE_STAGES,
+  getDesignStyles,
+  getInteriorScope
+} from '../config/propertyTypeConfig';
 
-const STEPS = [
-  'Property',
-  'Rooms',
-  'Design Style',
-  'Interior Scope',
-  'Budget',
-  'Timeline',
-  'Floor Plan Upload',
-  'Review & Submit'
-];
+const STEPS = ['Property', 'Rooms', 'Design Style', 'Interior Scope', 'Budget', 'Timeline', 'Floor Plan Upload', 'Review & Submit'];
+const DRAFT_KEY = 'dezine_requirement_wizard_draft';
 
-const STYLES = ['Modern', 'Contemporary', 'Minimalist', 'Luxury', 'Scandinavian', 'Industrial', 'Traditional', 'Classic', 'Modern Indian'];
+const emptyAddress = {
+  unitNumber: '', buildingName: '', street: '', locality: '', landmark: '',
+  city: '', district: '', state: '', postalCode: '', country: 'India'
+};
+
+const makeRooms = (propertyType) => (ROOM_PRESETS[propertyType] || ['Living Room', 'Dining Room', 'Kitchen']).map((name, index) => ({
+  name,
+  roomType: name,
+  lengthFt: 12,
+  widthFt: 10,
+  heightFt: 10,
+  quantity: 1,
+  optional: index > 5,
+  specialRequirements: ''
+}));
 
 export default function RequirementWizardPage({ properties = [], customers = [], user, api, onComplete, notify }) {
+  const initial = useMemo(() => ({
+    name: 'My Dream Interior Project',
+    propertyId: '',
+    customerId: user?.role === 'CUSTOMER' ? user.id : customers[0]?.id || '',
+    propertyType: 'Apartment',
+    propertyAddress: emptyAddress,
+    location: '',
+    areaSqft: 1200,
+    propertyDetails: '',
+    rooms: makeRooms('Apartment'),
+    bedroomCount: 2,
+    bathroomCount: 2,
+    designPreferences: { primaryStyle: 'Contemporary', secondaryStyle: '', colours: [], customPreference: '' },
+    interiorScope: getInteriorScope('Apartment'),
+    budget: { total: 1100000, categories: Object.fromEntries(BUDGET_CATEGORIES.map((name) => [name, 0])) },
+    packageTier: 'Standard',
+    timeline: { weeks: 8, stages: Object.fromEntries(TIMELINE_STAGES.map((name) => [name, true])) },
+    floorPlans: [],
+    floorPlanDescription: '',
+    multipleFloors: false,
+    dimensionsConfirmed: false,
+    specialNotes: '',
+    materialPref: 'BWP Plywood & Matte Laminate',
+    colourPref: 'Warm Ivory, Charcoal & Bronze',
+    currentStep: 0
+  }), [user, customers]);
+
+  const [form, setForm] = useState(initial);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [addressOpen, setAddressOpen] = useState(false);
+  const [addressDraft, setAddressDraft] = useState(emptyAddress);
+  const [addressErrors, setAddressErrors] = useState({});
 
-  const [form, setForm] = useState({
-    name: 'My Dream Residence Interiors',
-    propertyId: properties[0]?.id || '',
-    customerId: user?.role === 'CUSTOMER' ? user.id : customers[0]?.id || '',
-    propertyType: properties[0]?.propertyType || 'Apartment',
-    location: properties[0]?.city || 'Bengaluru',
-    areaSqft: properties[0]?.carpetArea || 1200,
-    designStyle: 'Modern Minimalist',
-    packageTier: 'Standard',
-    budget: 1100000,
-    materialPref: 'Century BWP 710 Marine Ply & Matte Laminate',
-    colourPref: 'Warm Ivory, Charcoal & Muted Bronze',
-    furnitureReq: 'Sofa, coffee table, media console, king bed',
-    storageReq: 'Full-height sliding wardrobes with loft storage',
-    kitchenReq: 'Modular kitchen with Carrara quartz countertop',
-    lightingReq: 'Warm 3000K COB downlights & cove profiles',
-    ceilingReq: 'Perimeter gypsum false ceiling',
-    civilWork: false,
-    electricalWork: true,
-    plumbingWork: false,
-    timelineWeeks: 8,
-    specialNotes: '',
-    rooms: [
-      { name: 'Living & Dining Room', roomType: 'Living Room', lengthFt: 18, widthFt: 14, heightFt: 10 },
-      { name: 'Master Bedroom', roomType: 'Bedroom', lengthFt: 14, widthFt: 12, heightFt: 10 },
-      { name: 'Modular Kitchen', roomType: 'Kitchen', lengthFt: 10, widthFt: 8, heightFt: 10 }
-    ],
-    referenceFile: null
-  });
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DRAFT_KEY));
+      if (saved?.propertyType) {
+        const availableStyles = getDesignStyles(saved.propertyType).map((style) => style.name);
+        const savedPreferences = saved.designPreferences || {};
+        setForm({
+          ...saved,
+          designPreferences: {
+            ...savedPreferences,
+            primaryStyle: availableStyles.includes(savedPreferences.primaryStyle) ? savedPreferences.primaryStyle : availableStyles[0] || '',
+            secondaryStyle: availableStyles.includes(savedPreferences.secondaryStyle) ? savedPreferences.secondaryStyle : ''
+          }
+        });
+        setStep(saved.currentStep || 0);
+        notify?.('Draft restored.', 'success');
+      }
+    } catch {
+      localStorage.removeItem(DRAFT_KEY);
+    }
+  }, []);
 
-  const handleFile = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setForm((f) => ({ ...f, referenceFile: { fileName: file.name, base64Data: reader.result, fileType: file.type.includes('pdf') ? 'PDF' : 'IMAGE' } }));
-    reader.readAsDataURL(file);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...form, currentStep: step }));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [form, step]);
+
+  const propertyCategory = useMemo(() => PROPERTY_TYPES.find(([type]) => type === form.propertyType)?.[1] || 'RESIDENTIAL', [form.propertyType]);
+
+  const updateForm = (patch) => setForm((current) => ({ ...current, ...patch }));
+
+  const changePropertyType = (propertyType) => {
+    setForm((current) => {
+      const nextPresets = ROOM_PRESETS[propertyType] || [];
+      const compatibleNames = new Set(nextPresets);
+      const preservedCustom = current.rooms.filter((room) => room.custom || !compatibleNames.has(room.name));
+      const nextRooms = [
+        ...nextPresets.map((name) => {
+          const existing = current.rooms.find((room) => room.name === name);
+          return existing || { name, roomType: name, lengthFt: 12, widthFt: 10, heightFt: 10, quantity: 1, optional: false, specialRequirements: '' };
+        }),
+        ...preservedCustom.map((room) => ({ ...room, custom: true }))
+      ];
+
+      const styles = getDesignStyles(propertyType).map((style) => style.name);
+      const preferences = { ...current.designPreferences };
+      if (preferences.primaryStyle && !styles.includes(preferences.primaryStyle)) preferences.primaryStyle = styles[0];
+      if (preferences.secondaryStyle && !styles.includes(preferences.secondaryStyle)) preferences.secondaryStyle = '';
+
+      return {
+        ...current,
+        propertyType,
+        rooms: nextRooms,
+        designPreferences: preferences,
+        interiorScope: getInteriorScope(propertyType).map((item) => {
+          const existing = current.interiorScope?.find((scope) => scope.name === item.name);
+          return existing || item;
+        })
+      };
+    });
+  };
+
+  const validateAddress = () => {
+    const errors = {};
+    if (!addressDraft.unitNumber.trim()) errors.unitNumber = 'Flat / House / Unit Number is required';
+    if (!addressDraft.buildingName.trim()) errors.buildingName = 'Building / Property Name is required';
+    if (!addressDraft.street.trim()) errors.street = 'Street Address is required';
+    if (!addressDraft.locality.trim()) errors.locality = 'Area / Locality is required';
+    if (!addressDraft.city.trim()) errors.city = 'City is required';
+    if (!addressDraft.state.trim()) errors.state = 'State is required';
+    if (!addressDraft.postalCode.trim()) errors.postalCode = 'PIN Code is required';
+    else if (!/^\d{6}$/.test(addressDraft.postalCode)) errors.postalCode = 'Enter a valid 6-digit PIN Code';
+    if (!addressDraft.country.trim()) errors.country = 'Country is required';
+    setAddressErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const openAddress = () => {
+    setAddressDraft(form.propertyAddress && form.propertyAddress.city ? form.propertyAddress : emptyAddress);
+    setAddressErrors({});
+    setAddressOpen(true);
+  };
+
+  const saveAddress = async () => {
+    if (!validateAddress()) return;
+    try {
+      const name = [addressDraft.buildingName, addressDraft.unitNumber].filter(Boolean).join(' - ');
+      const formattedAddress = [
+        addressDraft.unitNumber,
+        addressDraft.buildingName,
+        addressDraft.street,
+        addressDraft.locality,
+        addressDraft.landmark,
+        addressDraft.city,
+        addressDraft.district,
+        addressDraft.state,
+        addressDraft.postalCode,
+        addressDraft.country
+      ].filter(Boolean).join(', ');
+
+      const savedProperty = await api(form.propertyId ? `/api/properties/${form.propertyId}` : '/api/properties', {
+        method: form.propertyId ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          name: name || 'Saved Property',
+          propertyType: form.propertyType,
+          address: formattedAddress,
+          city: addressDraft.city,
+          state: addressDraft.state,
+          pinCode: addressDraft.postalCode,
+          builtUpArea: Number(form.areaSqft) || 1200,
+          carpetArea: Number(form.areaSqft) || 1200,
+          bedrooms: Number(form.bedroomCount),
+          bathrooms: Number(form.bathroomCount),
+          customerId: form.customerId || undefined
+        })
+      });
+      setForm((current) => ({
+        ...current,
+        propertyAddress: addressDraft,
+        propertyId: savedProperty.id,
+        location: addressDraft.city
+      }));
+      setAddressOpen(false);
+      notify?.('Property address saved.', 'success');
+    } catch (error) {
+      notify?.(error.message || 'Unable to save address', 'error');
+    }
+  };
+
+  const handleFile = async (event) => {
+    const selected = Array.from(event.target.files || []);
+    const allowed = selected.filter((file) => /\.(pdf|jpe?g|png|dwg|dxf)$/i.test(file.name));
+    const converted = await Promise.all(allowed.map((file) => new Promise((resolve) => {
+      if (/\.dwg|\.dxf$/i.test(file.name)) {
+        resolve({ fileName: file.name, fileType: file.name.split('.').pop().toUpperCase(), base64Data: null });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve({ fileName: file.name, fileType: file.type.includes('pdf') ? 'PDF' : 'IMAGE', base64Data: reader.result });
+      reader.readAsDataURL(file);
+    })));
+    setForm((current) => ({ ...current, floorPlans: [...current.floorPlans, ...converted] }));
+  };
+
+  const updateRoom = (index, patch) => setForm((current) => ({
+    ...current,
+    rooms: current.rooms.map((room, roomIndex) => roomIndex === index ? { ...room, ...patch } : room)
+  }));
+
+  const addRoom = () => setForm((current) => ({
+    ...current,
+    rooms: [...current.rooms, { name: 'Custom Room', roomType: 'Custom', lengthFt: 12, widthFt: 10, heightFt: 10, quantity: 1, optional: true, custom: true, specialRequirements: '' }]
+  }));
+
+  const missingInformation = () => {
+    const missing = [];
+    if (!form.name.trim()) missing.push('Project title');
+    if (!form.propertyType) missing.push('Property type');
+    if (!form.location.trim()) missing.push('City / location');
+    if (!form.areaSqft) missing.push('Carpet area');
+    if (!form.propertyAddress?.city) missing.push('Property address');
+    if (!form.rooms.length) missing.push('At least one room');
+    if (!form.designPreferences.primaryStyle) missing.push('Primary design style');
+    if (!form.budget.total) missing.push('Total budget');
+    return missing;
   };
 
   const handleSubmit = async () => {
+    const missing = missingInformation();
+    if (missing.length) {
+      notify?.(`Please complete: ${missing.join(', ')}`, 'error');
+      return;
+    }
     setBusy(true);
     try {
+      const draft = { ...form, currentStep: 7 };
       const created = await api('/api/projects', {
         method: 'POST',
         body: JSON.stringify({
@@ -67,84 +249,87 @@ export default function RequirementWizardPage({ properties = [], customers = [],
           propertyType: form.propertyType,
           location: form.location,
           areaSqft: Number(form.areaSqft),
-          budget: Number(form.budget),
-          designStyle: form.designStyle,
+          budget: Number(form.budget.total),
+          designStyle: form.designPreferences.primaryStyle,
           packageTier: form.packageTier,
           propertyId: form.propertyId || undefined,
           customerId: form.customerId || undefined,
-          rooms: form.rooms,
+          rooms: form.rooms.map((room) => ({
+            name: room.name,
+            roomType: room.roomType,
+            lengthFt: Number(room.lengthFt) || 12,
+            widthFt: Number(room.widthFt) || 10,
+            heightFt: Number(room.heightFt) || 10
+          })),
           requirements: {
-            designStyle: form.designStyle,
+            designStyle: form.designPreferences.primaryStyle,
             materialPref: form.materialPref,
             colourPref: form.colourPref,
-            furnitureReq: form.furnitureReq,
-            storageReq: form.storageReq,
-            kitchenReq: form.kitchenReq,
-            lightingReq: form.lightingReq,
-            ceilingReq: form.ceilingReq,
-            civilWork: form.civilWork,
-            electricalWork: form.electricalWork,
-            plumbingWork: form.plumbingWork,
-            timelineWeeks: Number(form.timelineWeeks),
-            specialNotes: form.specialNotes
+            furnitureReq: form.interiorScope.find((item) => item.name === 'Furniture')?.notes || '',
+            storageReq: form.interiorScope.find((item) => item.name === 'Wardrobe')?.notes || '',
+            kitchenReq: form.interiorScope.find((item) => item.name === 'Modular Kitchen')?.notes || '',
+            lightingReq: form.interiorScope.find((item) => item.name === 'Lighting')?.notes || '',
+            timelineWeeks: Number(form.timeline.weeks),
+            specialNotes: form.specialNotes,
+            propertyAddressJson: form.propertyAddress,
+            wizardDraftJson: draft,
+            interiorScopeJson: form.interiorScope,
+            budgetJson: form.budget,
+            timelineJson: form.timeline,
+            floorPlansJson: form.floorPlans
           }
         })
       });
 
-      if (form.referenceFile) {
+      for (const file of form.floorPlans.filter((item) => item.base64Data)) {
         await api(`/api/projects/${created.id}/documents`, {
           method: 'POST',
           body: JSON.stringify({
-            title: form.referenceFile.fileName,
+            title: file.fileName,
             category: 'Floor Plan',
-            fileType: form.referenceFile.fileType,
-            fileName: form.referenceFile.fileName,
-            base64Data: form.referenceFile.base64Data
+            fileType: file.fileType,
+            fileName: file.fileName,
+            base64Data: file.base64Data
           })
         });
       }
-
-      notify(`Project ${created.projectNumber} created and requirements submitted!`);
+      localStorage.removeItem(DRAFT_KEY);
+      notify?.(`Project ${created.projectNumber} created and requirements submitted!`);
       if (onComplete) onComplete(created);
-    } catch (err) {
-      notify(err.message, 'error');
+    } catch (error) {
+      notify?.(error.message || 'Unable to submit requirement draft', 'error');
     } finally {
       setBusy(false);
     }
   };
 
+  const addressField = (key, label, required = false, type = 'text') => (
+    <div className="col-6 form-group" key={key}>
+      <label className="form-label">{label}{required && <span style={{ color: 'var(--danger)' }}> *</span>}</label>
+      <input
+        type={type}
+        className={`form-input ${addressErrors[key] ? 'is-invalid' : ''}`}
+        value={addressDraft[key]}
+        onChange={(event) => setAddressDraft((current) => ({ ...current, [key]: event.target.value }))}
+      />
+      {addressErrors[key] && <div className="invalid-feedback d-block">{addressErrors[key]}</div>}
+    </div>
+  );
+
   return (
     <div>
-      <PageHeader
-        title="8-Step Interior Requirement Wizard"
-        subtitle="Capture property layout, room dimensions, style preferences, budget, and reference drawings"
-      />
-
-      {/* Stepper Indicator */}
+      <PageHeader title="8-Step Interior Requirement Wizard" subtitle="Capture a complete, dynamic requirement for your property" />
       <div className="card" style={{ marginBottom: 20, padding: '16px 20px' }}>
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
           {STEPS.map((label, idx) => (
-            <button
-              key={label}
-              onClick={() => setStep(idx)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 12px',
-                borderRadius: 8,
-                border: '1px solid',
-                borderColor: step === idx ? 'var(--bronze)' : 'var(--border)',
-                background: step === idx ? 'var(--bronze-soft)' : idx < step ? 'var(--success-bg)' : 'var(--white)',
-                color: step === idx ? 'var(--bronze-dark)' : idx < step ? 'var(--success)' : 'var(--text-subtle)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <span>{idx < step ? '✓' : idx + 1}.</span>
-              <span>{label}</span>
+            <button key={label} type="button" onClick={() => setStep(idx)} style={{
+              display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', borderRadius: 8, border: '1px solid',
+              borderColor: step === idx ? 'var(--bronze)' : 'var(--border)',
+              background: step === idx ? 'var(--bronze-soft)' : idx < step ? 'var(--success-bg)' : 'var(--white)',
+              color: step === idx ? 'var(--bronze-dark)' : idx < step ? 'var(--success)' : 'var(--text-subtle)',
+              fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap'
+            }}>
+              {idx < step ? <CheckCircle2 size={14} /> : <span>{idx + 1}.</span>} {label}
             </button>
           ))}
         </div>
@@ -153,49 +338,42 @@ export default function RequirementWizardPage({ properties = [], customers = [],
       <div className="card">
         {step === 0 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 16 }}>Step 1: Property & Project Identity</h3>
+            <h3 className="card-title mb-3">Step 1: Property & Project Identity</h3>
             <div className="grid-12">
               <div className="col-6 form-group">
-                <label className="form-label">Project Title</label>
-                <input className="form-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <label className="form-label">Project Title <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <input className="form-input" value={form.name} onChange={(e) => updateForm({ name: e.target.value })} />
               </div>
-              {properties.length > 0 && (
-                <div className="col-6 form-group">
-                  <label className="form-label">Link Existing Property</label>
-                  <select
-                    className="form-select"
-                    value={form.propertyId}
-                    onChange={(e) => {
-                      const prop = properties.find((p) => p.id === e.target.value);
-                      setForm({
-                        ...form,
-                        propertyId: e.target.value,
-                        propertyType: prop?.propertyType || form.propertyType,
-                        location: prop?.city || form.location,
-                        areaSqft: prop?.carpetArea || form.areaSqft
-                      });
-                    }}
-                  >
-                    <option value="">Create without property link</option>
-                    {properties.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name} ({p.carpetArea} sqft)</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="col-6 form-group">
+                <label className="form-label">Property Address</label>
+                {form.propertyAddress?.city ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 40 }}>
+                    <span className="badge badge-success" style={{ maxWidth: '70%', whiteSpace: 'normal', textAlign: 'left' }}>
+                      {[form.propertyAddress.unitNumber, form.propertyAddress.buildingName, form.propertyAddress.street, form.propertyAddress.locality, form.propertyAddress.city, form.propertyAddress.state, form.propertyAddress.postalCode].filter(Boolean).join(', ')}
+                    </span>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openAddress}><Edit3 size={13} /> Edit Address</button>
+                  </div>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={openAddress}><MapPin size={15} /> Add Address</button>
+                )}
+              </div>
               <div className="col-4 form-group">
-                <label className="form-label">Property Type</label>
-                <select className="form-select" value={form.propertyType} onChange={(e) => setForm({ ...form, propertyType: e.target.value })}>
-                  <option>Apartment</option><option>Villa</option><option>Independent House</option><option>Commercial</option>
+                <label className="form-label">Property Type <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <select className="form-select" value={form.propertyType} onChange={(e) => changePropertyType(e.target.value)}>
+                  {PROPERTY_TYPES.map(([type, category]) => <option key={type} value={type}>{type} — {category}</option>)}
                 </select>
               </div>
               <div className="col-4 form-group">
-                <label className="form-label">City / Location</label>
-                <input className="form-input" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+                <label className="form-label">City / Location <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <input className="form-input" value={form.location} onChange={(e) => updateForm({ location: e.target.value })} placeholder="Auto-filled from address" />
               </div>
               <div className="col-4 form-group">
-                <label className="form-label">Carpet Area (sq.ft)</label>
-                <input type="number" className="form-input" value={form.areaSqft} onChange={(e) => setForm({ ...form, areaSqft: e.target.value })} />
+                <label className="form-label">Carpet Area (sq.ft) <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <input type="number" min="1" className="form-input" value={form.areaSqft} onChange={(e) => updateForm({ areaSqft: e.target.value })} />
+              </div>
+              <div className="col-12 form-group">
+                <label className="form-label">Property Details</label>
+                <textarea className="form-textarea" rows={3} value={form.propertyDetails} onChange={(e) => updateForm({ propertyDetails: e.target.value })} placeholder="Floors, existing condition, access constraints or other details" />
               </div>
             </div>
           </div>
@@ -203,42 +381,26 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
         {step === 1 && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div className="d-flex justify-content-between align-items-center mb-3">
               <h3 className="card-title">Step 2: Room Selection & Dimensions</h3>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setForm({ ...form, rooms: [...form.rooms, { name: 'Guest Bedroom', roomType: 'Bedroom', lengthFt: 12, widthFt: 10, heightFt: 10 }] })}
-              >
-                <Plus size={14} /> Add Room
-              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addRoom}><Plus size={14} /> Add Room</button>
             </div>
-            {form.rooms.map((r, idx) => (
-              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr auto', gap: 10, marginBottom: 10, alignItems: 'end' }}>
-                <div>
-                  <label className="form-label">Room Name</label>
-                  <input className="form-input" value={r.name} onChange={(e) => { const next = [...form.rooms]; next[idx].name = e.target.value; setForm({ ...form, rooms: next }); }} />
-                </div>
-                <div>
-                  <label className="form-label">Type</label>
-                  <select className="form-select" value={r.roomType} onChange={(e) => { const next = [...form.rooms]; next[idx].roomType = e.target.value; setForm({ ...form, rooms: next }); }}>
-                    <option>Living Room</option><option>Bedroom</option><option>Kitchen</option><option>Bathroom</option><option>Study</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="form-label">Length (ft)</label>
-                  <input type="number" className="form-input" value={r.lengthFt} onChange={(e) => { const next = [...form.rooms]; next[idx].lengthFt = Number(e.target.value); setForm({ ...form, rooms: next }); }} />
-                </div>
-                <div>
-                  <label className="form-label">Width (ft)</label>
-                  <input type="number" className="form-input" value={r.widthFt} onChange={(e) => { const next = [...form.rooms]; next[idx].widthFt = Number(e.target.value); setForm({ ...form, rooms: next }); }} />
-                </div>
-                <div>
-                  <label className="form-label">Height (ft)</label>
-                  <input type="number" className="form-input" value={r.heightFt} onChange={(e) => { const next = [...form.rooms]; next[idx].heightFt = Number(e.target.value); setForm({ ...form, rooms: next }); }} />
-                </div>
-                <button className="btn-icon" onClick={() => setForm({ ...form, rooms: form.rooms.filter((_, i) => i !== idx) })} disabled={form.rooms.length <= 1}>
-                  <Trash2 size={14} />
-                </button>
+            <div className="mb-3 d-flex gap-3">
+              {propertyCategory === 'RESIDENTIAL' && (
+                <>
+                  <div><label className="form-label">Bedrooms</label><input type="number" min="0" className="form-input" style={{ maxWidth: 110 }} value={form.bedroomCount} onChange={(e) => updateForm({ bedroomCount: Number(e.target.value) })} /></div>
+                  <div><label className="form-label">Bathrooms</label><input type="number" min="0" className="form-input" style={{ maxWidth: 110 }} value={form.bathroomCount} onChange={(e) => updateForm({ bathroomCount: Number(e.target.value) })} /></div>
+                </>
+              )}
+            </div>
+            {form.rooms.map((room, index) => (
+              <div key={`${room.name}-${index}`} className="row g-2 align-items-end mb-2 p-2" style={{ border: '1px solid var(--border)', borderRadius: 10 }}>
+                <div className="col-md-3"><label className="form-label">Room Name</label><input className="form-input" value={room.name} onChange={(e) => updateRoom(index, { name: e.target.value, custom: true })} /></div>
+                <div className="col-md-2"><label className="form-label">Length (ft)</label><input type="number" className="form-input" value={room.lengthFt} onChange={(e) => updateRoom(index, { lengthFt: Number(e.target.value) })} /></div>
+                <div className="col-md-2"><label className="form-label">Width (ft)</label><input type="number" className="form-input" value={room.widthFt} onChange={(e) => updateRoom(index, { widthFt: Number(e.target.value) })} /></div>
+                <div className="col-md-2"><label className="form-label">Quantity</label><input type="number" min="1" className="form-input" value={room.quantity} onChange={(e) => updateRoom(index, { quantity: Number(e.target.value) })} /></div>
+                <div className="col-md-2"><label className="form-label">Type</label><select className="form-select" value={room.optional ? 'optional' : 'required'} onChange={(e) => updateRoom(index, { optional: e.target.value === 'optional' })}><option value="required">Required</option><option value="optional">Optional</option></select></div>
+                <div className="col-md-1 text-end"><button type="button" className="btn-icon" title="Remove room" onClick={() => setForm((c) => ({ ...c, rooms: c.rooms.filter((_, i) => i !== index) }))}><Trash2 size={14} /></button></div>
               </div>
             ))}
           </div>
@@ -246,26 +408,30 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
         {step === 2 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 3: Design Style & Palette Preferences</h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
-              {STYLES.map((st) => (
-                <button
-                  key={st}
-                  className={`btn btn-sm ${form.designStyle === st ? 'btn-bronze' : 'btn-secondary'}`}
-                  onClick={() => setForm({ ...form, designStyle: st })}
-                >
-                  {st}
+            <h3 className="card-title mb-3">Step 3: Design Style & Palette Preferences</h3>
+            <div className="grid-12">
+              {getDesignStyles(form.propertyType).map((style) => (
+                <button type="button" key={style.name} className={`col-4 card text-start p-3 ${form.designPreferences.primaryStyle === style.name ? 'border-primary' : ''}`}
+                  onClick={() => setForm((c) => ({ ...c, designPreferences: { ...c.designPreferences, primaryStyle: style.name } }))}>
+                  <div style={{ height: 72, borderRadius: 8, marginBottom: 10, background: 'linear-gradient(135deg, var(--ivory), #cdb99f)' }} />
+                  <strong>{style.name}</strong>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>{style.description}</div>
                 </button>
               ))}
-            </div>
-            <div className="grid-12">
               <div className="col-6 form-group">
-                <label className="form-label">Preferred Colour System</label>
-                <input className="form-input" value={form.colourPref} onChange={(e) => setForm({ ...form, colourPref: e.target.value })} />
+                <label className="form-label">Secondary Style</label>
+                <select className="form-select" value={form.designPreferences.secondaryStyle} onChange={(e) => updateForm({ designPreferences: { ...form.designPreferences, secondaryStyle: e.target.value } })}>
+                  <option value="">None</option>
+                  {getDesignStyles(form.propertyType).map((style) => <option key={style.name} value={style.name}>{style.name}</option>)}
+                </select>
               </div>
               <div className="col-6 form-group">
-                <label className="form-label">Core Material Preference</label>
-                <input className="form-input" value={form.materialPref} onChange={(e) => setForm({ ...form, materialPref: e.target.value })} />
+                <label className="form-label">Preferred Colours</label>
+                <input className="form-input" value={form.colourPref} onChange={(e) => { updateForm({ colourPref: e.target.value }); setForm((c) => ({ ...c, designPreferences: { ...c.designPreferences, colours: e.target.value.split(',').map((v) => v.trim()).filter(Boolean) } })); }} />
+              </div>
+              <div className="col-12 form-group">
+                <label className="form-label">Custom Design Preference</label>
+                <textarea className="form-textarea" rows={2} value={form.designPreferences.customPreference} onChange={(e) => updateForm({ designPreferences: { ...form.designPreferences, customPreference: e.target.value } })} />
               </div>
             </div>
           </div>
@@ -273,139 +439,130 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
         {step === 3 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 4: Interior Scope & Work Requirements</h3>
-            <div className="grid-12">
-              <div className="col-6 form-group">
-                <label className="form-label">Modular Kitchen Requirements</label>
-                <input className="form-input" value={form.kitchenReq} onChange={(e) => setForm({ ...form, kitchenReq: e.target.value })} />
+            <h3 className="card-title mb-3">Step 4: Interior Scope & Work Requirements</h3>
+            {form.interiorScope.map((item, index) => (
+              <div key={item.name} className="row g-2 align-items-end mb-2 p-2" style={{ border: '1px solid var(--border)', borderRadius: 10 }}>
+                <div className="col-md-3 form-check" style={{ paddingLeft: 36 }}>
+                  <input type="checkbox" className="form-check-input" checked={item.selected} onChange={(e) => setForm((c) => ({ ...c, interiorScope: c.interiorScope.map((scope, i) => i === index ? { ...scope, selected: e.target.checked } : scope) }))} />
+                  <label className="form-check-label"><strong>{item.name}</strong></label>
+                </div>
+                <div className="col-md-2"><label className="form-label">Quantity</label><input type="number" min="1" className="form-input" value={item.quantity} onChange={(e) => setForm((c) => ({ ...c, interiorScope: c.interiorScope.map((scope, i) => i === index ? { ...scope, quantity: Number(e.target.value) } : scope) }))} /></div>
+                <div className="col-md-3"><label className="form-label">Room Association</label><select className="form-select" value={item.room} onChange={(e) => setForm((c) => ({ ...c, interiorScope: c.interiorScope.map((scope, i) => i === index ? { ...scope, room: e.target.value } : scope) }))}><option value="">Project-wide</option>{form.rooms.map((room) => <option key={room.name} value={room.name}>{room.name}</option>)}</select></div>
+                <div className="col-md-4"><label className="form-label">Notes / Special Requirements</label><input className="form-input" value={item.notes} onChange={(e) => setForm((c) => ({ ...c, interiorScope: c.interiorScope.map((scope, i) => i === index ? { ...scope, notes: e.target.value } : scope) }))} /></div>
               </div>
-              <div className="col-6 form-group">
-                <label className="form-label">Wardrobe & Storage Requirements</label>
-                <input className="form-input" value={form.storageReq} onChange={(e) => setForm({ ...form, storageReq: e.target.value })} />
-              </div>
-              <div className="col-6 form-group">
-                <label className="form-label">Loose Furniture</label>
-                <input className="form-input" value={form.furnitureReq} onChange={(e) => setForm({ ...form, furnitureReq: e.target.value })} />
-              </div>
-              <div className="col-6 form-group">
-                <label className="form-label">Lighting & False Ceiling</label>
-                <input className="form-input" value={form.lightingReq} onChange={(e) => setForm({ ...form, lightingReq: e.target.value })} />
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 8 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
-                <input type="checkbox" checked={form.electricalWork} onChange={(e) => setForm({ ...form, electricalWork: e.target.checked })} /> Electrical Rewiring & Points
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
-                <input type="checkbox" checked={form.plumbingWork} onChange={(e) => setForm({ ...form, plumbingWork: e.target.checked })} /> Plumbing & Sanitary Alterations
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
-                <input type="checkbox" checked={form.civilWork} onChange={(e) => setForm({ ...form, civilWork: e.target.checked })} /> Civil Demolition / Masonry
-              </label>
+            ))}
+            <div className="mt-3 form-group">
+              <label className="form-label">Core Material Preference</label>
+              <input className="form-input" value={form.materialPref} onChange={(e) => updateForm({ materialPref: e.target.value })} />
             </div>
           </div>
         )}
 
         {step === 4 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 5: Package Tier & Target Budget</h3>
-            <div className="stats-grid">
-              {[
-                ['Economy', 750000],
-                ['Standard', 1100000],
-                ['Premium', 1650000],
-                ['Luxury', 2500000]
-              ].map(([tier, amt]) => (
-                <div
-                  key={tier}
-                  className="stat-card"
-                  style={{ borderColor: form.packageTier === tier ? 'var(--bronze)' : 'var(--border)' }}
-                  onClick={() => setForm({ ...form, packageTier: tier, budget: amt })}
-                >
-                  <span className="badge badge-bronze">{tier}</span>
-                  <div className="stat-value num">{formatINR(amt)}</div>
-                  <div className="stat-meta">Target package budget</div>
-                </div>
+            <h3 className="card-title mb-3">Step 5: Package Tier & Budget</h3>
+            <div className="stats-grid mb-3">
+              {[['Economy', 750000], ['Standard', 1100000], ['Premium', 1650000], ['Luxury', 2500000]].map(([tier, amount]) => (
+                <button type="button" key={tier} className="stat-card text-start" style={{ borderColor: form.packageTier === tier ? 'var(--bronze)' : 'var(--border)' }} onClick={() => setForm((c) => ({ ...c, packageTier: tier, budget: { ...c.budget, total: amount } }))}>
+                  <span className="badge badge-bronze">{tier}</span><div className="stat-value num">{formatINR(amount)}</div>
+                </button>
               ))}
             </div>
-            <div className="form-group" style={{ maxWidth: 320 }}>
-              <label className="form-label">Custom Target Budget (₹)</label>
-              <input type="number" className="form-input" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
+            <div className="grid-12">
+              <div className="col-4 form-group"><label className="form-label">Total Project Budget (₹)</label><input type="number" min="0" className="form-input" value={form.budget.total} onChange={(e) => setForm((c) => ({ ...c, budget: { ...c.budget, total: Number(e.target.value) } }))} /></div>
+              {BUDGET_CATEGORIES.map((category) => (
+                <div className="col-4 form-group" key={category}><label className="form-label">{category}</label><input type="number" min="0" className="form-input" value={form.budget.categories[category] || 0} onChange={(e) => setForm((c) => ({ ...c, budget: { ...c.budget, categories: { ...c.budget.categories, [category]: Number(e.target.value) } } }))} /></div>
+              ))}
             </div>
           </div>
         )}
 
         {step === 5 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 6: Execution Timeline & Special Notes</h3>
+            <h3 className="card-title mb-3">Step 6: Execution Timeline & Stages</h3>
+            <div className="col-4 form-group mb-3"><label className="form-label">Target Duration (Weeks)</label><input type="number" min="1" className="form-input" value={form.timeline.weeks} onChange={(e) => setForm((c) => ({ ...c, timeline: { ...c.timeline, weeks: Number(e.target.value) } }))} /></div>
             <div className="grid-12">
-              <div className="col-4 form-group">
-                <label className="form-label">Target Duration (Weeks)</label>
-                <input type="number" min="4" max="32" className="form-input" value={form.timelineWeeks} onChange={(e) => setForm({ ...form, timelineWeeks: e.target.value })} />
-              </div>
-              <div className="col-8 form-group">
-                <label className="form-label">Special Instructions / Vastu / Handover Constraints</label>
-                <textarea className="form-textarea" rows={3} value={form.specialNotes} onChange={(e) => setForm({ ...form, specialNotes: e.target.value })} />
-              </div>
+              {TIMELINE_STAGES.map((stage) => (
+                <label key={stage} className="col-4 form-check mb-2">
+                  <input type="checkbox" className="form-check-input" checked={form.timeline.stages[stage]} onChange={(e) => setForm((c) => ({ ...c, timeline: { ...c.timeline, stages: { ...c.timeline.stages, [stage]: e.target.checked } } }))} /> {stage}
+                </label>
+              ))}
             </div>
+            <div className="form-group mt-2"><label className="form-label">Special Instructions / Constraints</label><textarea className="form-textarea" rows={3} value={form.specialNotes} onChange={(e) => updateForm({ specialNotes: e.target.value })} /></div>
           </div>
         )}
 
         {step === 6 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 7: Upload Floor Plan or Reference Image</h3>
-            <label
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '2px dashed var(--border-strong)',
-                borderRadius: 14,
-                padding: 40,
-                background: 'var(--ivory)',
-                cursor: 'pointer'
-              }}
-            >
-              <Upload size={28} color="var(--bronze)" style={{ marginBottom: 10 }} />
-              <strong>Click to upload PDF, PNG or JPEG Floor Plan</strong>
-              <span style={{ fontSize: 12.5, color: 'var(--text-subtle)', marginTop: 4 }}>
-                {form.referenceFile ? `Selected: ${form.referenceFile.fileName}` : 'Saved securely to your project document vault'}
-              </span>
-              <input type="file" accept="image/*,.pdf" hidden onChange={handleFile} />
+            <h3 className="card-title mb-3">Step 7: Upload Floor Plan or Reference Drawing</h3>
+            <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', border: '2px dashed var(--border-strong)', borderRadius: 14, padding: 32, background: 'var(--ivory)', cursor: 'pointer' }}>
+              <Upload size={28} color="var(--bronze)" /><strong className="mt-2">Upload PDF, JPG, PNG, DWG or DXF</strong>
+              <span style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>Multiple drawings are supported</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,.dwg,.dxf" multiple hidden onChange={handleFile} />
             </label>
+            {form.floorPlans.map((file, index) => <div key={`${file.fileName}-${index}`} className="d-flex justify-content-between align-items-center mt-2 p-2" style={{ border: '1px solid var(--border)', borderRadius: 8 }}><span>{file.fileName}</span><button type="button" className="btn-icon" onClick={() => setForm((c) => ({ ...c, floorPlans: c.floorPlans.filter((_, i) => i !== index) }))}><Trash2 size={14} /></button></div>)}
+            <div className="grid-12 mt-3">
+              <div className="col-6 form-check"><input type="checkbox" className="form-check-input" checked={form.multipleFloors} onChange={(e) => updateForm({ multipleFloors: e.target.checked })} /> <label className="form-check-label">Multiple floors / drawings</label></div>
+              <div className="col-6 form-check"><input type="checkbox" className="form-check-input" checked={form.dimensionsConfirmed} onChange={(e) => updateForm({ dimensionsConfirmed: e.target.checked })} /> <label className="form-check-label">Dimensions confirmed</label></div>
+              <div className="col-12 form-group"><label className="form-label">Floor Plan Description</label><textarea className="form-textarea" rows={3} value={form.floorPlanDescription} onChange={(e) => updateForm({ floorPlanDescription: e.target.value })} /></div>
+            </div>
           </div>
         )}
 
         {step === 7 && (
           <div>
-            <h3 className="card-title" style={{ marginBottom: 14 }}>Step 8: Final Review & Submission</h3>
+            <h3 className="card-title mb-3">Step 8: Final Review & Submission</h3>
+            {missingInformation().length > 0 && <div className="alert alert-warning">Missing mandatory information: {missingInformation().join(', ')}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, background: 'var(--ivory)', padding: 18, borderRadius: 12, border: '1px solid var(--border)' }}>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Project</small><div><strong>{form.name}</strong></div></div>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Property</small><div><strong>{form.propertyType} · {form.areaSqft} sqft</strong></div></div>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Style & Tier</small><div><strong>{form.designStyle} · {form.packageTier}</strong></div></div>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Target Budget</small><div><strong className="num">{formatINR(form.budget)}</strong></div></div>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Rooms Included</small><div><strong>{form.rooms.length} Spaces</strong></div></div>
-              <div><small style={{ color: 'var(--text-subtle)' }}>Timeline</small><div><strong>{form.timelineWeeks} Weeks</strong></div></div>
+              <div><small>Project</small><div><strong>{form.name}</strong></div></div>
+              <div><small>Property</small><div><strong>{form.propertyType} · {form.areaSqft} sqft</strong></div></div>
+              <div><small>Address</small><div><strong>{form.propertyAddress?.city ? [form.propertyAddress.locality, form.propertyAddress.city, form.propertyAddress.state].filter(Boolean).join(', ') : 'Not provided'}</strong></div></div>
+              <div><small>Style</small><div><strong>{form.designPreferences.primaryStyle}</strong></div></div>
+              <div><small>Selected Rooms</small><div><strong>{form.rooms.filter((room) => !room.optional).length} Required · {form.rooms.length} Total</strong></div></div>
+              <div><small>Interior Scope</small><div><strong>{form.interiorScope.filter((item) => item.selected).length} Items</strong></div></div>
+              <div><small>Target Budget</small><div><strong className="num">{formatINR(form.budget.total)}</strong></div></div>
+              <div><small>Timeline</small><div><strong>{form.timeline.weeks} Weeks</strong></div></div>
+              <div><small>Uploaded Files</small><div><strong>{form.floorPlans.length} Drawing(s)</strong></div></div>
             </div>
           </div>
         )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--border)' }}>
-          <button className="btn btn-secondary" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>
-            <ArrowLeft size={15} /> Previous
-          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}><ArrowLeft size={15} /> Previous</button>
           {step < STEPS.length - 1 ? (
-            <button className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>
-              Next Step <ArrowRight size={15} />
-            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>Next Step <ArrowRight size={15} /></button>
           ) : (
-            <button className="btn btn-bronze" onClick={handleSubmit} disabled={busy}>
-              <Sparkles size={15} /> {busy ? 'Submitting...' : 'Submit Requirements & Create Project'}
-            </button>
+            <button type="button" className="btn btn-bronze" onClick={handleSubmit} disabled={busy}><Sparkles size={15} /> {busy ? 'Submitting...' : 'Submit Requirements & Create Project'}</button>
           )}
         </div>
       </div>
+
+      {addressOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1050, background: 'rgba(15,25,20,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div className="card" style={{ width: 'min(720px, 100%)', maxHeight: '92vh', overflowY: 'auto' }}>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h3 className="card-title mb-0">Property Address Details</h3>
+              <button type="button" className="btn-icon" onClick={() => setAddressOpen(false)}><X size={16} /></button>
+            </div>
+            <div className="grid-12">
+              {addressField('unitNumber', 'Flat / House / Unit Number', true)}
+              {addressField('buildingName', 'Building / Apartment / Property Name', true)}
+              {addressField('street', 'Street Address', true)}
+              {addressField('locality', 'Area / Locality', true)}
+              {addressField('landmark', 'Landmark')}
+              {addressField('city', 'City', true)}
+              {addressField('district', 'District')}
+              {addressField('state', 'State', true)}
+              {addressField('postalCode', 'PIN Code', true)}
+              {addressField('country', 'Country', true)}
+            </div>
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button type="button" className="btn btn-secondary" onClick={() => setAddressOpen(false)}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={saveAddress}><MapPin size={15} /> Save Address</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

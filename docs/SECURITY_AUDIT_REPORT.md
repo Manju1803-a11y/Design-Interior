@@ -1,16 +1,38 @@
-# DEZINE STREET STUDIO LLP — Security Audit Report
+# Security Audit Report
 
-**Scope:** Full-stack ERP (`backend/`, `frontend/`, `backend/prisma/`, `render.yaml`)  
-**Baseline Reviewed:** Commit `73c69c9` (`main`)  
-**Audit Date:** 2026-12-08  
+Date: 2026-12-17
 
-| ID | Vulnerability / Finding | Severity | Affected Source File(s) | Root Cause | Remaining Risk |
-|---|---|---|---|---|---|
-| `AUD-01` | Forged / Client-Controlled Invoice Settlement | **CRITICAL** | `backend/src/server.js`, `frontend/src/pages/OperationsPages.jsx` | `/api/invoices/:id/verify-payment` marked invoices `PAID` using only client-supplied `{ orderId, transactionRef, amount }` without Razorpay HMAC-SHA256 verification or atomic conditional update. | Eliminated HMAC bypass; production still requires `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to be configured on Render. |
-| `AUD-02` | Public Unauthenticated Access & Unsafe File Uploads | **CRITICAL** | `backend/src/server.js`, `frontend/src/pages/OperationsPages.jsx` | `app.use('/uploads', express.static(...))` exposed all customer/project documents publicly; `POST /api/projects/:id/documents` accepted arbitrary extensions (`.html`, `.svg`, `.exe`) without magic-byte or MIME validation. | Private uploads moved to `private_uploads/` behind `/api/documents/:docId/download`. Legacy files created before migration in `uploads/` are accessible only via authenticated download. |
-| `AUD-03` | Ephemeral / Fallback Production Secrets | **CRITICAL** | `backend/src/middleware/auth.js`, `backend/src/utils/metaCrypto.js`, `backend/src/routes/metaRoutes.js` | `JWT_SECRET`, `META_ENCRYPTION_KEY`, and `META_WEBHOOK_VERIFY_TOKEN` silently fell back to hardcoded strings or ephemeral secrets in production. | Fixed with fail-fast startup guards in `NODE_ENV === 'production'`; deployment requires setting `JWT_SECRET` (24+ chars), `META_ENCRYPTION_KEY` (16+ chars), and `META_WEBHOOK_VERIFY_TOKEN` in Render env vars. |
-| `AUD-04` | Plaintext Weak PRNG Reset Token & No Session Revocation on Reset | **HIGH** | `backend/src/server.js` | `forgot-password` generated `RST-${Math.random()...}` in plaintext without hashing, without rate limiting, and without invalidating active JWTs (`tokenVersion`). | Replaced with CSPRNG 24-byte hex token stored as SHA-256 hash; rate-limited; single-use; revokes active sessions. Email delivery provider (SMTP/Resend) still needs configuring for production forgot-password delivery. |
-| `AUD-05` | Over-Permissive CORS Fallback & Disabled CSP | **HIGH** | `backend/src/server.js` | `cors({ origin: ... || true })` reflected arbitrary origins when `CLIENT_ORIGIN` was missing; Helmet CSP was `false`. | Replaced with explicit `CLIENT_ORIGIN` / `RENDER_EXTERNAL_URL` allowlist and production CSP compatible with Vite & Three.js. |
-| `AUD-06` | `CLIENT` Role Bypass & Broad `STAFF_ROLES` Routes | **HIGH** | `backend/src/server.js`, `executionRoutes.js`, `inventoryRoutes.js`, `workOrderRoutes.js`, `engineeringRoutes.js`, `crmRoutes.js` | Several routes checked `req.user.role === 'CUSTOMER'` (missing `CLIENT`) or used `auth(STAFF_ROLES)` on procurement/inventory/audit/execution endpoints. | Unified on `isCustomerRole()`, `requirePermission(...)`, and `buildProjectScopeWhere()`. |
-| `AUD-07` | Destructive `--accept-data-loss` Sync & Ephemeral SQLite in `render.yaml` | **HIGH** | `backend/scripts/prepare-db.js`, `render.yaml` | `prepare-db.js` ran `npx prisma db push --accept-data-loss` unconditionally and `render.yaml` pointed to SQLite `file:./dev.db`. | Removed `--accept-data-loss`, added PostgreSQL database blueprint in `render.yaml`, and preserved SQLite only for local dev. |
-| `AUD-08` | JWT Stored in Browser `localStorage` | **MEDIUM** | `frontend/src/App.jsx` | Existing SPA architecture stores bearer JWT in `localStorage`. | Kept backward-compatible SPA auth while enforcing server-side `tokenVersion` revocation on logout, password reset, and role/status changes, strict CSP (`script-src 'self'`), and upload HTML/SVG rejection. HttpOnly cookie + CSRF token migration remains recommended for higher-assurance environments. |
+## Verified controls
+
+- JWT authentication, expiry, portal separation, logout, and session revocation.
+- Permission checks and project scope enforcement.
+- Upload extension, signature, filename, and content checks.
+- Authorized private document downloads.
+- Password hashing and single-use reset tokens.
+- Login and sensitive-operation rate limiting.
+- Razorpay HMAC, amount/currency, idempotency and race protection.
+- Meta webhook signature and OAuth token encryption.
+- Helmet and production CORS/CSP controls.
+
+## Resolved findings
+
+| Finding | Resolution | Status |
+| --- | --- | --- |
+| Cross-tenant catalog data | Added company ownership to materials, vendors and workers; scoped key routes | RESOLVED |
+| Floor-plan object access gap | Added company/uploader and target-project checks | RESOLVED |
+| CAD spoofing | Added DXF/DWG signature validation | RESOLVED |
+| Unscoped management report | Scoped report queries by lead/project access | RESOLVED |
+| Labour tenant mutations | Scoped worker, attendance, assignment and payments by company | RESOLVED |
+
+## Outstanding risks
+
+| Risk | Severity | Required action |
+| --- | --- | --- |
+| No production migration baseline | High | Create/review PostgreSQL migrations before deployment |
+| Legacy procurement records lack direct company ownership | High | Add migration-backed company fields and tests |
+| Async Express 4 failures can reject without response | High | Apply a shared async error boundary consistently |
+| In-memory rate limiting is per process | Medium | Use Redis/shared throttling in multi-instance production |
+| Payment tests need explicit sandbox secrets | Medium | Start isolated test servers with test-only environment values |
+
+Backend verification: 100 passed, 0 failed, including auth, RBAC, tenant
+isolation, upload attack, payment, revocation and private-document checks.

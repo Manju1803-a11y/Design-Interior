@@ -56,6 +56,23 @@ test('CRM Excel Sheets & Google Sheets Export/Import Suite', async (t) => {
     assert.equal(htmlRes.rawRows[0].Email, 'sana.xls@example.com');
   });
 
+  await t.test('S2c. Real-world lead headers auto-map without email', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Sheet1');
+    ws.addRow(['Name', 'Mobile Number', 'Assigned to', 'Remarks as on 9 DEC', 'Next Follow - p']);
+    ws.addRow(['Supriya Pandey', '8768742007', 'Busy', 'Call back 11 Dec', 'Call on 10 DEC']);
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+
+    const parsed = await parseAnySheetBuffer(buffer, 'Adarsh_Heights_customer_data.xlsx');
+    assert.equal(parsed.classification.detectedType, 'CRM_LEADS');
+    const mapped = mapSheetRowToLead(parsed.rawRows[0]);
+    assert.equal(mapped.name, 'Supriya Pandey');
+    assert.equal(mapped.normalizedPhone, '8768742007');
+    assert.equal(mapped.assignedTo, 'Busy');
+    assert.ok(mapped.notes.includes('Call back 11 Dec'));
+    assert.equal(mapped.followUpDate, 'Call on 10 DEC');
+  });
+
   const adminToken = await loginAdmin();
 
   await t.test('S3. Export CRM Leads as Excel (.xlsx), Google Sheets CSV & Template', async () => {

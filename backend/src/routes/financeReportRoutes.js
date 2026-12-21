@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { auth, requirePermission, recordAudit } from '../middleware/auth.js';
 import { prisma, STAFF_ROLES, FINANCE_ROLES } from '../utils/roles.js';
-import { buildProjectScopeWhere } from '../services/rbacService.js';
+import { buildLeadScopeWhere, buildProjectScopeWhere } from '../services/rbacService.js';
 
 const router = express.Router();
 
@@ -78,6 +78,12 @@ router.get('/finance/summary', auth(), requirePermission('finance', 'VIEW'), asy
 
 // ── MANAGEMENT REPORTS (ALL 9 REPORTS COMPUTED FROM DB) ────────────────────────
 router.get('/reports/overview', auth(), requirePermission('reports', 'VIEW'), async (req, res) => {
+  const scopedProjects = await prisma.project.findMany({
+    where: buildProjectScopeWhere(req.user, req.authScope),
+    select: { id: true }
+  });
+  const scopedProjectIds = scopedProjects.map((project) => project.id);
+  const projectFilter = { projectId: { in: scopedProjectIds } };
   const [
     leads,
     siteVisits,
@@ -94,20 +100,30 @@ router.get('/reports/overview', auth(), requirePermission('reports', 'VIEW'), as
     expenses,
     vendorPayments
   ] = await Promise.all([
-    prisma.lead.findMany(),
-    prisma.siteVisit.findMany(),
-    prisma.proposal.findMany(),
-    prisma.project.findMany(),
-    prisma.material.findMany(),
-    prisma.materialIssue.findMany({ include: { material: true, project: { select: { name: true, projectNumber: true } } } }),
-    prisma.vendor.findMany({ include: { _count: { select: { purchaseOrders: true, workOrders: true } } } }),
-    prisma.labourPayment.findMany(),
-    prisma.labourAttendance.findMany(),
-    prisma.siteDailyReport.findMany({ include: { project: { select: { name: true, projectNumber: true } } }, orderBy: { reportDate: 'desc' } }),
-    prisma.qualityInspection.findMany({ include: { project: { select: { name: true, projectNumber: true } } } }),
-    prisma.invoice.findMany(),
-    prisma.expense.findMany(),
-    prisma.vendorPayment.findMany()
+    prisma.lead.findMany({ where: buildLeadScopeWhere(req.user, req.authScope) }),
+    prisma.siteVisit.findMany({ where: { OR: [{ projectId: { in: scopedProjectIds } }, { lead: buildLeadScopeWhere(req.user, req.authScope) }] } }),
+    prisma.proposal.findMany({ where: projectFilter }),
+    prisma.project.findMany({ where: { id: { in: scopedProjectIds } } }),
+    prisma.material.findMany({ where: { companyId: req.user.companyId || 'default' } }),
+    prisma.materialIssue.findMany({ where: projectFilter, include: { material: true, project: { select: { name: true, projectNumber: true } } } }),
+    prisma.vendor.findMany({
+      where: {
+        companyId: req.user.companyId || 'default',
+        OR: [
+          { purchaseOrders: { some: projectFilter } },
+          { workOrders: { some: projectFilter } },
+          { labourWorkers: { some: { assignments: { some: projectFilter } } } }
+        ]
+      },
+      include: { _count: { select: { purchaseOrders: true, workOrders: true } } }
+    }),
+    prisma.labourPayment.findMany({ where: projectFilter }),
+    prisma.labourAttendance.findMany({ where: projectFilter }),
+    prisma.siteDailyReport.findMany({ where: projectFilter, include: { project: { select: { name: true, projectNumber: true } } }, orderBy: { reportDate: 'desc' } }),
+    prisma.qualityInspection.findMany({ where: projectFilter, include: { project: { select: { name: true, projectNumber: true } } } }),
+    prisma.invoice.findMany({ where: projectFilter }),
+    prisma.expense.findMany({ where: projectFilter }),
+    prisma.vendorPayment.findMany({ where: projectFilter })
   ]);
 
   const wonLeads = leads.filter((l) => ['WON', 'CONVERTED'].includes(l.stage)).length;

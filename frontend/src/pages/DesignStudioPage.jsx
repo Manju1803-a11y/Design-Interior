@@ -96,10 +96,55 @@ export default function DesignStudioPage({ activeProject, initialMode = '2D', ap
 
   // Module 7: AI Interior Design Generator state
   const [showAiGen, setShowAiGen] = useState(false);
-  const [aiStyle, setAiStyle] = useState('Modern');
+  const [aiStyle, setAiStyle] = useState('Organic Modern');
   const [aiPkgTier, setAiPkgTier] = useState('Standard');
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiVariations, setAiVariations] = useState([]);
+  const [aiCommand, setAiCommand] = useState('');
+  const [applyingAiCmd, setApplyingAiCmd] = useState(false);
+  const [darkWorkspace, setDarkWorkspace] = useState(false);
+
+  const handleApplyAiCommand = async (e) => {
+    e?.preventDefault();
+    if (!fullProj?.id || !aiCommand.trim() || !api) return;
+    setApplyingAiCmd(true);
+    try {
+      const res = await api('/api/design/apply-instruction', {
+        method: 'POST',
+        body: JSON.stringify({
+          projectId: fullProj.id,
+          roomId: activeRoomId || null,
+          instruction: aiCommand.trim()
+        })
+      });
+      if (res.canvasData) {
+        const nextLayout = normalizeLayout(res.canvasData, activeRoom);
+        setLiveLayout(nextLayout);
+        recalculate(nextLayout, fullProj.id);
+      }
+      setAiCommand('');
+      if (notify) notify(`Applied to 2D/3D (v${res.version}): ${res.changes?.join('; ')}`);
+    } catch (err) {
+      if (notify) notify(err.message, 'error');
+    } finally {
+      setApplyingAiCmd(false);
+    }
+  };
+
+  const handleUndoDesignVersion = async () => {
+    if (!fullProj?.id || !api) return;
+    try {
+      const res = await api(`/api/design/undo/${fullProj.id}`, { method: 'POST', body: '{}' });
+      if (res.canvasData) {
+        const nextLayout = normalizeLayout(res.canvasData, activeRoom);
+        setLiveLayout(nextLayout);
+        recalculate(nextLayout, fullProj.id);
+      }
+      if (notify) notify('Reverted to previous 2D/3D design version.');
+    } catch (err) {
+      if (notify) notify(err.message, 'error');
+    }
+  };
 
   const handleGenerateAiDesign = async () => {
     if (!fullProj?.id || !api) return;
@@ -472,6 +517,12 @@ export default function DesignStudioPage({ activeProject, initialMode = '2D', ap
                 </>
               )}
             </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleUndoDesignVersion} title="Undo last saved 2D/3D version">
+              <RotateCw size={13} style={{ transform: 'scaleX(-1)' }} /> Undo Version
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDarkWorkspace((d) => !d)}>
+              {darkWorkspace ? 'Light Studio' : 'Dark Studio'}
+            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAiGen((v) => !v)}>
               <Palette size={14} /> AI Design Generator
             </button>
@@ -488,23 +539,53 @@ export default function DesignStudioPage({ activeProject, initialMode = '2D', ap
         }
       />
 
+      {/* Live AI 2D/3D Scene Command Bar */}
+      <form
+        onSubmit={handleApplyAiCommand}
+        className="card"
+        style={{
+          marginBottom: 14,
+          padding: '10px 14px',
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          background: darkWorkspace ? '#241912' : 'var(--white)',
+          color: darkWorkspace ? '#FAF8F5' : 'var(--text-main)',
+          border: '1px solid var(--sage)'
+        }}
+      >
+        <strong style={{ fontSize: 12.5, whiteSpace: 'nowrap', color: '#87A96B' }}>AI 2D/3D Modifier:</strong>
+        <input
+          className="form-input"
+          style={{ flex: 1, minWidth: 240, height: 34, fontSize: 13 }}
+          placeholder='e.g. "Change the wall colour to beige", "Replace the existing sofa with an L-shaped sofa", "Add wooden flooring", "Add false ceiling with LED strip"'
+          value={aiCommand}
+          onChange={(e) => setAiCommand(e.target.value)}
+          disabled={applyingAiCmd}
+        />
+        <button type="submit" className="btn btn-primary btn-sm" disabled={applyingAiCmd || !aiCommand.trim()}>
+          {applyingAiCmd ? 'Applying to 3D...' : 'Apply to Live 2D/3D'}
+        </button>
+      </form>
+
       {showAiGen && (
-        <div className="card" style={{ marginBottom: 16, border: '1px solid #10B981', background: 'rgba(16,185,129,0.04)' }}>
+        <div className="card" style={{ marginBottom: 16, border: '1px solid #87A96B', background: 'rgba(135,169,107,0.06)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             <div>
-              <strong style={{ fontSize: 14 }}>AI Interior Design Generator (9 Architectural Styles)</strong>
-              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Generates multiple real-geometry 2D/3D variations with lighting plan, ceiling design & calculated cost.</div>
+              <strong style={{ fontSize: 14 }}>AI Interior Design Generator (14 Architectural Styles)</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Generates 3 real-geometry 2D/3D variations with lighting plan, ceiling design & independent Q1/Q2/Q3 cost.</div>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <select className="input" style={{ width: 160, height: 34 }} value={aiStyle} onChange={(e) => setAiStyle(e.target.value)}>
-                {['Modern', 'Contemporary', 'Minimalist', 'Scandinavian', 'Luxury', 'Industrial', 'Traditional', 'Japandi', 'Modern Classic'].map((s) => (
+              <select className="input" style={{ width: 175, height: 34 }} value={aiStyle} onChange={(e) => setAiStyle(e.target.value)}>
+                {['Modern', 'Contemporary', 'Minimalist', 'Scandinavian', 'Japandi', 'Luxury', 'Classic', 'Modern Classic', 'Industrial', 'Bohemian', 'Art Deco', 'Traditional Indian', 'Organic Modern', 'Coastal'].map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
-              <select className="input" style={{ width: 120, height: 34 }} value={aiPkgTier} onChange={(e) => setAiPkgTier(e.target.value)}>
-                <option value="Basic">Basic</option>
-                <option value="Standard">Standard</option>
-                <option value="Premium">Premium</option>
+              <select className="input" style={{ width: 150, height: 34 }} value={aiPkgTier} onChange={(e) => setAiPkgTier(e.target.value)}>
+                <option value="Standard">Q1 — Standard</option>
+                <option value="Premium">Q2 — Premium</option>
+                <option value="Luxury">Q3 — Luxury</option>
               </select>
               <button type="button" className="btn btn-primary btn-sm" onClick={handleGenerateAiDesign} disabled={aiGenerating}>
                 {aiGenerating ? 'Generating 3 Variations...' : 'Generate Variations'}

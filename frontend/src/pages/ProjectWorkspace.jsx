@@ -24,15 +24,38 @@ export default function ProjectWorkspace({
   const [selectedRoom, setSelectedRoom] = useState(project?.rooms?.[0] || null);
   const [newRoom, setNewRoom] = useState({ name: '', roomType: 'Bedroom', lengthFt: 12, widthFt: 10, heightFt: 10 });
   const [showAddRoom, setShowAddRoom] = useState(false);
+  const [tierEstimates, setTierEstimates] = useState([]);
+  const [loadingTierEstimates, setLoadingTierEstimates] = useState(false);
+  const [generatingTierEstimates, setGeneratingTierEstimates] = useState(false);
+  const [expandedTier, setExpandedTier] = useState(null);
+
+  const blankRoomLayout = (room) => ({
+    roomLengthFt: room?.lengthFt || 18,
+    roomWidthFt: room?.widthFt || 14,
+    wallHeightFt: room?.heightFt || 10,
+    items: []
+  });
+
+  const layoutForRoom = (room, designList = fullProject?.designs || []) =>
+    designList.find((design) => design.roomId === room?.id)?.canvasData ||
+    blankRoomLayout(room);
+
+  const selectRoom = (room, designList = fullProject?.designs || []) => {
+    setSelectedRoom(room);
+    setLiveLayout(layoutForRoom(room, designList));
+  };
 
   const loadFull = async () => {
     if (!project?.id) return;
     try {
       const data = await api(`/api/projects/${project.id}`);
       setFullProject(data);
-      if (data.rooms?.length && !selectedRoom) setSelectedRoom(data.rooms[0]);
-      if (data.designs?.[0]?.canvasData && !liveLayout) {
-        setLiveLayout(data.designs[0].canvasData);
+      const nextRoom = data.rooms?.find((room) => room.id === selectedRoom?.id) || data.rooms?.[0] || null;
+      setSelectedRoom(nextRoom);
+      if (nextRoom) {
+        setLiveLayout(layoutForRoom(nextRoom, data.designs));
+      } else {
+        setLiveLayout(null);
       }
     } catch (err) {
       notify(err.message, 'error');
@@ -41,6 +64,9 @@ export default function ProjectWorkspace({
 
   useEffect(() => {
     setLiveLayout(null);
+    setTierEstimates([]);
+    setExpandedTier(null);
+    setActiveTab('Overview');
     loadFull();
   }, [project?.id]);
 
@@ -84,6 +110,33 @@ export default function ProjectWorkspace({
     } catch (err) { notify(err.message, 'error'); }
   };
 
+  const loadTierEstimates = async () => {
+    if (!project?.id) return;
+    setLoadingTierEstimates(true);
+    try {
+      const result = await api(`/api/projects/${project.id}/estimates/compare`);
+      setTierEstimates(result.tiers || []);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setLoadingTierEstimates(false);
+    }
+  };
+
+  const generateTierEstimates = async () => {
+    if (generatingTierEstimates) return;
+    setGeneratingTierEstimates(true);
+    try {
+      await api(`/api/projects/${project.id}/estimates/generate`, { method: 'POST' });
+      notify('Q1, Q2 and Q3 estimate revisions were generated.');
+      await loadTierEstimates();
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setGeneratingTierEstimates(false);
+    }
+  };
+
   const rooms = fullProject?.rooms || [];
   const designs = fullProject?.designs || [];
   const totalArea = rooms.reduce((s, r) => s + r.lengthFt * r.widthFt, 0) || fullProject?.areaSqft || 1000;
@@ -94,6 +147,7 @@ export default function ProjectWorkspace({
     '2D Design',
     '3D Design',
     'BOQ & BOM',
+    'Estimates',
     'Proposals',
     'Tasks',
     'Documents',
@@ -130,7 +184,7 @@ export default function ProjectWorkspace({
         {tabs.map((t) => {
           const id = t.startsWith('Rooms') ? 'Rooms' : t;
           return (
-            <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} onClick={() => setActiveTab(id)}>
+            <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} onClick={() => { setActiveTab(id); if (id === 'Estimates') loadTierEstimates(); }}>
               {t}
             </button>
           );
@@ -186,8 +240,8 @@ export default function ProjectWorkspace({
                   </div>
                   <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{d.title}</div>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn btn-secondary btn-sm" onClick={() => { setLiveLayout(d.canvasData); setActiveTab('2D Design'); }}>Load 2D</button>
-                    <button className="btn btn-secondary btn-sm" onClick={() => { setLiveLayout(d.canvasData); setActiveTab('3D Design'); }}>View 3D</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { const designRoom = rooms.find((room) => room.id === d.roomId) || selectedRoom; if (designRoom) setSelectedRoom(designRoom); setLiveLayout(d.canvasData); setActiveTab('2D Design'); }}>Load 2D</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { const designRoom = rooms.find((room) => room.id === d.roomId) || selectedRoom; if (designRoom) setSelectedRoom(designRoom); setLiveLayout(d.canvasData); setActiveTab('3D Design'); }}>View 3D</button>
                     {d.status !== 'APPROVED' && d.status !== 'LOCKED' && (
                       <button className="btn btn-bronze btn-sm" onClick={() => updateDesignStatus(d.id, 'APPROVED')}>Approve</button>
                     )}
@@ -229,7 +283,7 @@ export default function ProjectWorkspace({
                     <td className="num"><strong>{(r.lengthFt * r.widthFt).toFixed(0)} sqft</strong></td>
                     <td>{r.flooringType} · {r.ceilingType}</td>
                     <td>
-                      <button className="btn btn-secondary btn-sm" style={{ marginRight: 6 }} onClick={() => { setSelectedRoom(r); setActiveTab('2D Design'); }}>Design 2D</button>
+                      <button className="btn btn-secondary btn-sm" style={{ marginRight: 6 }} onClick={() => { selectRoom(r); setActiveTab('2D Design'); }}>Design 2D</button>
                       <button className="btn-icon" onClick={() => deleteRoom(r.id)} title="Delete room"><Trash2 size={14} /></button>
                     </td>
                   </tr>
@@ -245,7 +299,7 @@ export default function ProjectWorkspace({
         <TwoDStudio
           project={fullProject}
           room={selectedRoom}
-          initialLayout={liveLayout || designs[0]?.canvasData}
+          initialLayout={liveLayout || blankRoomLayout(selectedRoom)}
           designs={designs}
           onSaveLayout={saveDesignVersion}
           onSwitchTo3D={(data) => { setLiveLayout(data); setActiveTab('3D Design'); }}
@@ -261,10 +315,7 @@ export default function ProjectWorkspace({
                 <button
                   key={r.id}
                   className={`btn btn-sm ${selectedRoom?.id === r.id ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => {
-                    setSelectedRoom(r);
-                    setLiveLayout((prev) => ({ ...(prev || designs[0]?.canvasData || {}), roomLengthFt: r.lengthFt, roomWidthFt: r.widthFt, wallHeightFt: r.heightFt }));
-                  }}
+                  onClick={() => selectRoom(r)}
                 >
                   <DoorOpen size={13} /> {r.name}
                 </button>
@@ -276,13 +327,25 @@ export default function ProjectWorkspace({
           </div>
           <ThreeCanvas
             roomName={selectedRoom?.name || fullProject?.name}
-            layoutData={liveLayout || designs[0]?.canvasData || { roomLengthFt: selectedRoom?.lengthFt || 18, roomWidthFt: selectedRoom?.widthFt || 14, wallHeightFt: selectedRoom?.heightFt || 10, items: [] }}
+            layoutData={liveLayout || blankRoomLayout(selectedRoom)}
           />
         </div>
       )}
 
       {activeTab === 'BOQ & BOM' && (
         <BoqBomPage project={fullProject} estimates={fullProject?.estimates || []} user={user} api={api} onRefresh={loadFull} notify={notify} />
+      )}
+
+      {activeTab === 'Estimates' && (
+        <ThreeTierEstimatesPanel
+          estimates={tierEstimates}
+          loading={loadingTierEstimates}
+          generating={generatingTierEstimates}
+          isCustomer={user?.role === 'CUSTOMER' || user?.role === 'CLIENT'}
+          expandedTier={expandedTier}
+          setExpandedTier={setExpandedTier}
+          onGenerate={generateTierEstimates}
+        />
       )}
 
       {activeTab === 'Proposals' && (
@@ -299,6 +362,80 @@ export default function ProjectWorkspace({
 
       {activeTab === 'Invoices' && (
         <FinancePage user={user} projects={[fullProject]} api={api} notify={notify} onRefresh={loadFull} />
+      )}
+    </div>
+  );
+}
+
+function ThreeTierEstimatesPanel({ estimates, loading, generating, isCustomer, expandedTier, setExpandedTier, onGenerate }) {
+  return (
+    <div>
+      <div className="card-header" style={{ marginBottom: 14 }}>
+        <div>
+          <h3 className="card-title">Q1 / Q2 / Q3 Estimate Comparison</h3>
+          <p className="card-subtitle">Independent revisions priced from the approved design and published price list.</p>
+        </div>
+        {!isCustomer && (
+          <button type="button" className="btn btn-primary btn-sm" disabled={generating} onClick={onGenerate}>
+            {generating ? 'Calculating...' : 'Generate / Recalculate'}
+          </button>
+        )}
+      </div>
+      {loading && <div className="card">Loading estimate revisions...</div>}
+      {!loading && (
+        <div className="grid-12">
+          {estimates.map((estimate) => (
+            <section key={estimate.tier} className="col-4 card">
+              <span className="badge badge-bronze">{estimate.tier} · {estimate.label}</span>
+              <div style={{ marginTop: 14, fontSize: 24, fontWeight: 800, color: 'var(--charcoal)' }}>
+                {estimate.status === 'AVAILABLE' && Number.isInteger(estimate.totalPaise)
+                  ? formatINR(estimate.totalPaise / 100)
+                  : 'NOT AVAILABLE'}
+              </div>
+              {estimate.status === 'AVAILABLE' ? (
+                <>
+                  <div style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4 }}>
+                    Includes applicable taxes · Revision {estimate.revision}
+                  </div>
+                  {estimate.priceListVersion && <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Price list v{estimate.priceListVersion}</div>}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginTop: 12 }}
+                    onClick={() => setExpandedTier(expandedTier === estimate.tier ? null : estimate.tier)}
+                  >
+                    {expandedTier === estimate.tier ? 'Hide breakdown' : 'View breakdown'}
+                  </button>
+                  {expandedTier === estimate.tier && (
+                    <div style={{ marginTop: 12, display: 'grid', gap: 10 }}>
+                      {(estimate.roomWise || []).map((room) => (
+                        <div key={room.roomName} style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <strong>{room.roomName}</strong>
+                            <strong>{formatINR(room.totalPaise / 100)}</strong>
+                          </div>
+                          {(room.items || []).map((item, index) => (
+                            <div key={`${item.componentName}-${index}`} style={{ fontSize: 12, color: 'var(--text-subtle)', marginTop: 4 }}>
+                              {item.componentName} · {item.materialName}{item.grade ? ` (${item.grade})` : ''} · {item.quantity} {item.unit}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={{ fontSize: 13, color: 'var(--text-subtle)', marginTop: 8 }}>
+                  {estimate.status === 'BLOCKED' && !isCustomer && (estimate.missingItems || []).map((item) => <div key={item}>{item}</div>)}
+                  {estimate.status === 'BLOCKED' && isCustomer && 'Pending material, labour, or pricing validation.'}
+                  {estimate.status === 'NOT_AVAILABLE' && 'No estimate revision has been generated.'}
+                  {estimate.status === 'BLOCKED' && <div style={{ marginTop: 5 }}>Resolve the listed items and generate a new revision.</div>}
+                </div>
+              )}
+            </section>
+          ))}
+          {!estimates.length && <div className="col-12 card">No estimate comparison is available yet.</div>}
+        </div>
       )}
     </div>
   );

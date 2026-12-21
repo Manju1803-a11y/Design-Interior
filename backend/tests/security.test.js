@@ -68,6 +68,18 @@ test('DEZINE STREET Comprehensive Security, Payment, Upload, Auth & Isolation Su
     assert.equal(validPng.valid, true);
     assert.ok(validPng.storedFileName.endsWith('.png'));
     assert.ok(!validPng.storedFileName.includes('..'));
+
+    const invalidDxf = validateUploadPayload({
+      fileName: 'floorplan.dxf',
+      base64Data: Buffer.from('<not-a-dxf-file>').toString('base64')
+    });
+    assert.equal(invalidDxf.valid, false);
+
+    const validDxf = validateUploadPayload({
+      fileName: 'floorplan.dxf',
+      base64Data: Buffer.from('0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF').toString('base64')
+    });
+    assert.equal(validDxf.valid, true);
   });
 
   await t.test('SEC-02: Expired JWT rejected (401)', async () => {

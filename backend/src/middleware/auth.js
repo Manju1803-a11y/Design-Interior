@@ -1,5 +1,4 @@
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import {
   checkUserPermission,
@@ -20,9 +19,8 @@ export const JWT_SECRET = (() => {
   if (process.env.JWT_SECRET) {
     return process.env.JWT_SECRET;
   }
-  const generated = crypto.randomBytes(32).toString('hex');
-  console.warn('[auth] Development mode: JWT_SECRET not set; using ephemeral dev secret.');
-  return generated;
+  console.warn('[auth] Development mode: JWT_SECRET not set; using a stable local development secret.');
+  return 'dezine-street-development-jwt-secret-2026';
 })();
 
 export function issueAuthToken(user, rememberMe = false) {

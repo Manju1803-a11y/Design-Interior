@@ -1,10 +1,10 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { auth, recordAudit, accessibleProject } from '../middleware/auth.js';
+import { validateUploadPayload } from '../middleware/security.js';
 import { prisma, STAFF_ROLES } from '../utils/roles.js';
 import { analyseFloorPlan } from '../services/floorPlanAnalysisService.js';
 import { extractPdfDocument } from '../services/documentExtractionService.js';
@@ -26,6 +26,14 @@ function inferMime(ext) {
   return 'application/octet-stream';
 }
 
+async function canAccessFloorPlan(floorPlan, user, action = 'VIEW') {
+  if (floorPlan.companyId !== (user.companyId || 'default')) return false;
+  if (floorPlan.projectId) {
+    return Boolean(await accessibleProject(floorPlan.projectId, user, 'projects', action));
+  }
+  return STAFF_ROLES.includes(user.role) || floorPlan.uploadedById === user.id;
+}
+
 // ── GET /api/floorplans ───────────────────────────────────────────────────────
 router.get('/', auth(), async (req, res) => {
   const companyId = req.user.companyId || 'default';
@@ -36,7 +44,8 @@ router.get('/', auth(), async (req, res) => {
   }
   const where = {
     companyId,
-    ...(projectId ? { projectId: String(projectId) } : {})
+    ...(projectId ? { projectId: String(projectId) } : {}),
+    ...(!projectId && !STAFF_ROLES.includes(req.user.role) ? { uploadedById: req.user.id } : {})
   };
   const list = await prisma.floorPlan.findMany({
     where,
@@ -67,25 +76,20 @@ router.post('/upload', auth(), async (req, res) => {
     return res.status(400).json({ message: 'Valid fileName and base64Data are required.' });
   }
 
-  const ext = path.extname(parsed.data.fileName).toLowerCase();
-  if (!ALLOWED_EXTS.has(ext)) {
-    return res.status(400).json({ message: 'Unsupported floor plan format. Supported: PDF, PNG, JPG, JPEG, WEBP, DWG, DXF.' });
-  }
-
   if (parsed.data.projectId) {
     const acc = await accessibleProject(parsed.data.projectId, req.user, 'projects', 'VIEW');
     if (!acc) return res.status(403).json({ message: 'Access denied to selected project.' });
   }
 
-  const cleanBase64 = parsed.data.base64Data.includes(',')
-    ? parsed.data.base64Data.split(',').pop()
-    : parsed.data.base64Data;
-  const buffer = Buffer.from(cleanBase64, 'base64');
-  if (buffer.length > 20 * 1024 * 1024) {
-    return res.status(400).json({ message: 'Floor plan exceeds 20 MB limit.' });
+  const validation = validateUploadPayload({
+    ...parsed.data,
+    maxBytes: 20 * 1024 * 1024
+  });
+  if (!validation.valid || !ALLOWED_EXTS.has(validation.ext)) {
+    return res.status(400).json({ message: validation.message || 'Unsupported floor plan format. Supported: PDF, PNG, JPG, JPEG, WEBP, DWG, DXF.' });
   }
+  const { buffer, ext, storedFileName } = validation;
 
-  const storedFileName = `${crypto.randomUUID()}${ext}`;
   fs.writeFileSync(path.join(floorPlanUploadsDir, storedFileName), buffer);
 
   const fp = await prisma.floorPlan.create({
@@ -95,7 +99,7 @@ router.post('/upload', auth(), async (req, res) => {
       title: parsed.data.title || parsed.data.fileName.replace(/\.[^.]+$/, ''),
       originalFileName: parsed.data.fileName,
       storedFileName,
-      mimeType: parsed.data.mimeType || inferMime(ext),
+      mimeType: validation.mimeType || inferMime(ext),
       fileFormat: ext.replace('.', '').toUpperCase(),
       sizeBytes: buffer.length,
       unitSystem: parsed.data.unitSystem,
@@ -192,10 +196,7 @@ async function runAnalysisAndPersist(fp, buffer, user) {
 router.post('/:id/analyze', auth(), async (req, res) => {
   const fp = await prisma.floorPlan.findUnique({ where: { id: req.params.id } });
   if (!fp) return res.status(404).json({ message: 'Floor plan not found.' });
-  if (fp.projectId) {
-    const acc = await accessibleProject(fp.projectId, req.user, 'projects', 'VIEW');
-    if (!acc) return res.status(403).json({ message: 'Access denied to this floor plan.' });
-  }
+  if (!await canAccessFloorPlan(fp, req.user)) return res.status(403).json({ message: 'Access denied to this floor plan.' });
   const diskPath = fp.storedFileName ? path.join(floorPlanUploadsDir, path.basename(fp.storedFileName)) : null;
   if (!diskPath || !fs.existsSync(diskPath)) {
     return res.status(404).json({ message: 'Floor plan binary not found on disk.' });
@@ -215,10 +216,7 @@ router.get('/:id/rooms', auth(), async (req, res) => {
     }
   });
   if (!fp) return res.status(404).json({ message: 'Floor plan not found.' });
-  if (fp.projectId) {
-    const acc = await accessibleProject(fp.projectId, req.user, 'projects', 'VIEW');
-    if (!acc) return res.status(403).json({ message: 'Access denied to this floor plan.' });
-  }
+  if (!await canAccessFloorPlan(fp, req.user)) return res.status(403).json({ message: 'Access denied to this floor plan.' });
   res.json({
     ...fp,
     fileUrl: `/api/floorplans/${fp.id}/file`
@@ -229,9 +227,10 @@ router.get('/:id/rooms', auth(), async (req, res) => {
 router.get('/:id/file', auth(), async (req, res) => {
   const fp = await prisma.floorPlan.findUnique({ where: { id: req.params.id } });
   if (!fp || !fp.storedFileName) return res.status(404).json({ message: 'Floor plan file not found.' });
-  if (fp.projectId) {
-    const acc = await accessibleProject(fp.projectId, req.user, 'projects', 'VIEW');
-    if (!acc) return res.status(403).json({ message: 'Access denied.' });
+  if (!await canAccessFloorPlan(fp, req.user)) return res.status(403).json({ message: 'Access denied.' });
+  if (parsed.data.projectId) {
+    const target = await accessibleProject(parsed.data.projectId, req.user, 'projects', 'EDIT');
+    if (!target) return res.status(403).json({ message: 'Access denied to target project.' });
   }
   const candidate = path.resolve(floorPlanUploadsDir, path.basename(fp.storedFileName));
   if (!candidate.startsWith(path.resolve(floorPlanUploadsDir)) || !fs.existsSync(candidate)) {
@@ -246,10 +245,7 @@ router.get('/:id/file', auth(), async (req, res) => {
 router.put('/:id', auth(), async (req, res) => {
   const fp = await prisma.floorPlan.findUnique({ where: { id: req.params.id }, include: { rooms: true } });
   if (!fp) return res.status(404).json({ message: 'Floor plan not found.' });
-  if (fp.projectId) {
-    const acc = await accessibleProject(fp.projectId, req.user, 'projects', 'VIEW');
-    if (!acc) return res.status(403).json({ message: 'Access denied.' });
-  }
+  if (!await canAccessFloorPlan(fp, req.user, 'EDIT')) return res.status(403).json({ message: 'Access denied.' });
 
   const roomSchema = z.object({
     id: z.string().optional(),
@@ -370,6 +366,13 @@ router.post('/:id/approve', auth(STAFF_ROLES), async (req, res) => {
   }
 
   const targetProjectId = req.body?.projectId || fp.projectId;
+  if (!await canAccessFloorPlan(fp, req.user, 'EDIT')) {
+    return res.status(404).json({ message: 'Floor plan not found.' });
+  }
+  if (targetProjectId) {
+    const target = await accessibleProject(targetProjectId, req.user, 'projects', 'EDIT');
+    if (!target) return res.status(403).json({ message: 'Access denied to target project.' });
+  }
   const approved = await prisma.$transaction(async (tx) => {
     await tx.floorPlanRoom.updateMany({
       where: { floorPlanId: fp.id },

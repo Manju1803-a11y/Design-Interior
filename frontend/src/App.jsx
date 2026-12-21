@@ -17,7 +17,6 @@ import BoqBomPage from './pages/BoqBomPage';
 import ProposalsPage from './pages/ProposalsPage';
 import RequirementWizardPage from './pages/RequirementWizardPage';
 import CustomersPage from './pages/CustomersPage';
-import AnalyticsPage from './pages/AnalyticsPage';
 import AIAssistantPage from './pages/AIAssistantPage';
 import { LeadsCrmPage, FollowUpsPage, SiteVisitsPage } from './pages/CrmPages';
 import WorkOrdersPage from './pages/WorkOrdersPage';
@@ -26,7 +25,6 @@ import { LabourWorkersPage, AttendancePage, LabourAllocationPage, WageManagement
 import { DesignApprovalsPage, DailyReportsPage, QualitySafetyPage, WorkExecutionPage } from './pages/SiteOperationsPage';
 import { PurchaseRequestsPage, GoodsReceiptNotesPage, InventoryTransactionsPage } from './pages/ProcurementSuitePage';
 import FinanceSuitePage from './pages/FinanceSuitePage';
-import ReportsPage from './pages/ReportsPage';
 import EmployeesPage from './pages/EmployeesPage';
 import FloorPlanUploadPage from './pages/FloorPlanUploadPage';
 import CostEstimationPage from './pages/CostEstimationPage';
@@ -288,8 +286,6 @@ export default function App() {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const NAV_PERM_MAP = {
-    Analytics: 'analytics',
-    Reports: 'reports',
     Leads: 'leads',
     'Follow-ups': 'followups',
     'Site Visits': 'site_visits',
@@ -575,14 +571,6 @@ export default function App() {
 
           {activeNav === 'Wage Management' && !isCustomer && (
             <WageManagementPage projects={data.projects} api={api} notify={notify} />
-          )}
-
-          {activeNav === 'Analytics' && !isCustomer && (
-            <AnalyticsPage data={data} api={api} />
-          )}
-
-          {activeNav === 'Reports' && !isCustomer && (
-            <ReportsPage api={api} notify={notify} />
           )}
 
           {activeNav === 'Employees' && !isCustomer && (

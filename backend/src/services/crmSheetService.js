@@ -29,6 +29,8 @@ export const SHEET_HEADER_ALIASES = {
   mobile: 'phone',
   'mobile number': 'phone',
   'mobile no': 'phone',
+  'mobile no.': 'phone',
+  'mobile #': 'phone',
   contact: 'phone',
   city: 'city',
   location: 'city',
@@ -60,11 +62,18 @@ export const SHEET_HEADER_ALIASES = {
   assigned_to: 'assignedTo',
   'assigned to': 'assignedTo',
   'assigned executive': 'assignedTo',
+  'assigned person': 'assignedTo',
+  'handled by': 'assignedTo',
   follow_up: 'followUpDate',
   'follow-up': 'followUpDate',
   'follow-up date': 'followUpDate',
   'next follow-up': 'followUpDate',
+  'next follow up': 'followUpDate',
+  'next follow - p': 'followUpDate',
+  'next follow-up date': 'followUpDate',
+  'next followup': 'followUpDate',
   notes: 'notes',
+  remarks: 'notes',
   'property address & notes': 'notes',
   comments: 'notes'
 };
@@ -78,7 +87,8 @@ const VALID_PRIORITIES = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
 const SPECIAL_VALUE_REGEX = /^(lumsum|lumpsum|lump\s*sum|tbd|on\s+actuals?|as\s+per\s+actuals?|complimentary|included|free|na|n\/a|-|—|–)$/i;
 
 const KNOWN_TABLE_HEADER_TOKENS = [
-  'full name', 'name', 'email', 'phone', 'mobile', 'city', 'budget', 'stage', 'priority',
+  'full name', 'name', 'email', 'phone', 'mobile', 'mobile number', 'mobile no', 'mobile no.',
+  'city', 'budget', 'stage', 'priority', 'assigned to', 'remarks', 'next follow-up',
   'item description', 'description', 'particulars', 'hsn', 'hsn code', 'length', 'height',
   'width', 'qty', 'quantity', 'sqft', 'sq.ft', 'rate', 'amount', 'unit', 'total',
   'material', 'sku', 'brand', 'thickness', 'wastage', 'category', 'status', 'room', 'section', 'sl', 's.no', 'sr no'
@@ -211,6 +221,15 @@ function normalizeHeaderKey(label) {
     .replace(/[:*]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function classifyHeaderTarget(label) {
+  const normalized = normalizeHeaderKey(label);
+  if (SHEET_HEADER_ALIASES[normalized]) return SHEET_HEADER_ALIASES[normalized];
+  if (/^remarks(?:\s+as\s+on)?\b/.test(normalized)) return 'notes';
+  if (/^next\s*follow/.test(normalized)) return 'followUpDate';
+  if (/^(assigned|handled)\b/.test(normalized)) return 'assignedTo';
+  return null;
 }
 
 function extractWorksheetGrid(ws) {
@@ -536,10 +555,12 @@ export function classifyWorkbook(worksheetSummaries, fileName = '') {
     };
   }
 
+  const mappedLeadTargets = new Set(allHeaders.map(classifyHeaderTarget).filter(Boolean));
   const hasLeadHeaders =
-    allHeaders.some((h) => ['full name', 'name', 'lead name', 'client name', 'customer name'].includes(h)) &&
-    allHeaders.some((h) => ['email', 'email address', 'phone', 'phone number', 'mobile'].includes(h));
-  const hasLeadSpecific = allHeaders.some((h) => ['stage', 'lead source', 'source', 'campaign', 'follow-up date', 'assigned executive'].includes(h));
+    mappedLeadTargets.has('name') &&
+    (mappedLeadTargets.has('email') || mappedLeadTargets.has('phone'));
+  const hasLeadSpecific = ['stage', 'source', 'campaign', 'followUpDate', 'assignedTo', 'notes']
+    .some((target) => mappedLeadTargets.has(target));
 
   if (hasLeadHeaders && (hasLeadSpecific || !lowerName.includes('customer'))) {
     return {
@@ -1373,7 +1394,7 @@ export function mapSheetRowToLead(rawRow, customMappings = {}, userName = 'Studi
     const val = String(rawVal ?? '').trim();
     if (!val) continue;
     const key = colName.trim().toLowerCase();
-    const target = merged[key];
+    const target = merged[key] || classifyHeaderTarget(colName);
     if (!target || target === 'SKIP') {
       if (target !== 'SKIP') extraNotes.push(`${colName}: ${val}`);
       continue;

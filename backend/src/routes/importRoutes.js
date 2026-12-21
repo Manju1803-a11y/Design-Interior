@@ -413,11 +413,13 @@ router.post('/:id/confirm', auth(STAFF_ROLES), async (req, res) => {
       const unitPrice = Number(String(raw['Selling Rate'] || raw['Unit Price'] || raw.Rate || raw.Price || 0).replace(/[^\d.]/g, '')) || 0;
       const costPrice = Number(String(raw['Cost Rate'] || raw['Cost Price'] || unitPrice * 0.8).replace(/[^\d.]/g, '')) || 0;
       const sku = String(raw.SKU || raw.Code || `IMP-${Date.now()}-${imported}`).trim();
+      const companyId = req.user.companyId || 'default';
       await prisma.material.upsert({
-        where: { sku },
+        where: { companyId_sku: { companyId, sku } },
         update: { name, unitPrice, costPrice, category: String(raw.Category || 'Imported Material') },
         create: {
           sku,
+          companyId,
           name,
           category: String(raw.Category || 'Imported Material'),
           brand: String(raw.Brand || 'Studio Select'),

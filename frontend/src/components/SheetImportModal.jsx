@@ -19,8 +19,21 @@ const LEAD_TARGET_FIELDS = [
   { value: 'stage', label: 'Stage' },
   { value: 'priority', label: 'Priority' },
   { value: 'notes', label: 'Notes' },
+  { value: 'assignedTo', label: 'Assigned To' },
+  { value: 'followUpDate', label: 'Next Follow-Up' },
   { value: 'SKIP', label: 'Skip Column' }
 ];
+
+const fieldLabel = (value) =>
+  LEAD_TARGET_FIELDS.find((field) => field.value === value)?.label || 'Auto / Notes';
+
+const autoMappingForHeader = (header, aliases = {}) => {
+  const normalized = String(header || '').toLowerCase().replace(/[:*]/g, '').replace(/\s+/g, ' ').trim();
+  if (/^remarks(?:\s+as\s+on)?\b/.test(normalized)) return 'notes';
+  if (/^next\s*follow/.test(normalized)) return 'followUpDate';
+  if (/^(assigned|handled)\b/.test(normalized)) return 'assignedTo';
+  return aliases[normalized] || '';
+};
 
 export default function SheetImportModal({
   api,
@@ -620,12 +633,12 @@ export default function SheetImportModal({
                 <div style={{ padding: '10px 14px', borderBottom: '1px solid #E5E0D5', background: '#FCFBF9' }}>
                   <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Column Field Mapping (Optional Override)</div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {previewData.headers.slice(0, 10).map((h) => (
+                    {previewData.headers.map((h) => (
                       <label key={h} style={{ fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ color: 'var(--text-subtle)' }}>{h}</span>
                         <select
                           className="form-select"
-                          style={{ height: 28, fontSize: 11.5, width: 135 }}
+                          style={{ height: 30, fontSize: 11.5, width: 155 }}
                           value={customMappings[h] || ''}
                           onChange={(e) => {
                             const next = { ...customMappings, [h]: e.target.value };
@@ -633,7 +646,10 @@ export default function SheetImportModal({
                             runPreview(tab === 'google' ? 'google' : 'file', { mappings: next });
                           }}
                         >
-                          {LEAD_TARGET_FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                          <option value="">
+                            {fieldLabel(autoMappingForHeader(h, previewData.headerAliases))}
+                          </option>
+                          {LEAD_TARGET_FIELDS.filter((f) => f.value !== '').map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                         </select>
                       </label>
                     ))}
@@ -699,14 +715,15 @@ export default function SheetImportModal({
                         </td>
                         <td>
                           <select
+                            aria-label={`Import action for ${r.name || `row ${r.excelRowNumber}`}`}
                             className="form-select"
-                            style={{ height: 28, fontSize: 11.5 }}
+                            style={{ height: 32, minWidth: 150, fontSize: 11.5, padding: '4px 28px 4px 8px' }}
                             value={rowActions[r.rowIndex] || 'CREATE_NEW'}
                             onChange={(e) => setRowActions((prev) => ({ ...prev, [r.rowIndex]: e.target.value }))}
                           >
-                            <option value="CREATE_NEW">Create New</option>
-                            {r.duplicateMatch && <option value="UPDATE_EXISTING">Update Existing</option>}
-                            <option value="SKIP">Skip</option>
+                            <option value="CREATE_NEW">Create New Lead</option>
+                            {r.duplicateMatch && <option value="UPDATE_EXISTING">Update Existing Lead</option>}
+                            <option value="SKIP">Skip Row</option>
                           </select>
                         </td>
                       </tr>

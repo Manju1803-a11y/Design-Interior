@@ -1,81 +1,51 @@
-# DEZINE STREET STUDIO LLP — Enterprise Interior Design, 3D PBR, BOM/BOQ & Turnkey ERP
+# DezineStreetStudio — AI-Powered 3D Interior Design & Estimation ERP
 
-**Tagline:** Design. Visualize. Estimate. Execute.
+A full-stack AI-powered interior design, interactive 2D/3D visualization, cinematic walkthrough, and project estimation ERP built with **React 18 + Vite + Bootstrap 5 + Three.js**, **Node.js + Express**, **Prisma (SQLite / PostgreSQL)**, **ExcelJS**, **PDFKit**, and **OpenAI / Gemini API** integrations.
 
-DEZINE STREET is a full-stack enterprise interior design, 3D visualization, geometry quantity calculation, labour payroll, procurement, and turnkey construction ERP built with React 18 + Vite + Three.js, Node.js + Express + ExcelJS, and Prisma ORM (SQLite dev / PostgreSQL production).
+## Core Modules
 
----
+1. **AI Interior Design Dashboard & Customer Portal** — Executive 10-KPI dashboard, CRM leads, customer 360, dynamic room workspace, design approvals, and role-based access control (18 roles).
+2. **AI Interior Design Chatbot & Live 2D/3D Scene Modifier** — Understands natural-language design instructions (e.g., *"Change the wall colour to beige"*, *"Replace the existing sofa with an L-shaped sofa"*, *"Add wooden flooring"*, *"Add a false ceiling with LED strip lighting"*), mutates the saved `DesignVersion` in Prisma, preserves version history for Undo, recalculates BOM/BOQ/Costing, and delivers inline downloadable **PDFs**, **12-Sheet Excel workbooks**, and **3D Images**.
+3. **Floor Plan Upload & AI Recognition** — Upload JPG, PNG, PDF, DXF/DWG, and Excel measurement workbooks; extract rooms with confidence scores, manually verify dimensions (mm/ft), and enforce a designer approval gate before costing.
+4. **Interactive 2D Floor Plan Editor & Real-Time Three.js 3D Engine** — Drag-and-drop furniture, walls, doors, windows, columns, PBR textures, GLB/GLTF model import, Walls/Ceiling/Exploded toggles, and real-time 2D ↔ 3D sync.
+5. **Cinematic 3D Walkthrough & Interior Animations** — Play/Pause/Stop camera paths (`Orbital Showcase`, `Room Walkthrough`, `360° Panorama`, `Architectural Fly-In`), speed control, animated room construction, staggered furniture placement, Before/After toggle, Day/Night lighting, Full-Screen mode, PNG screenshots, and **WebM walkthrough video recording**.
+6. **14 Interior Design Styles** — Modern, Contemporary, Minimalist, Scandinavian, Japandi, Luxury, Classic, Modern Classic, Industrial, Bohemian, Art Deco, Traditional Indian, Organic Modern, and Coastal.
+7. **Independent Q1 (Standard), Q2 (Premium), Q3 (Luxury) Costing Engine** — Independently computed from distinct material SKUs, hardware systems, and trade labour rates (no flat multipliers), with side-by-side comparison, traceable BOM/BOQ formulas, 12-sheet ExcelJS export, and 9 PDF report types.
 
-## Implemented Architecture
+## Local Setup & Startup
 
-- **Public Website (`frontend/src/pages/PublicWebsite.jsx`)**
-  - Home, Project Gallery (filterable), Packages & Pricing, About & FAQ, and Live Consultation Booking (`POST /api/public/enquiries` -> creates CRM Lead + Admin notification).
-  - Separate **Customer Portal** login/registration and **Admin Portal** login.
-- **Customer Portal (`/customer` experience)**
-  - **Overview**: Live database-backed KPIs (Active Projects, Contract Value, Paid, Outstanding Balance), shortcuts, and customer-isolated project cards.
-  - **My Properties**: Multi-property registry with built-up/carpet area, typology, and room counts.
-  - **8-Step Requirement Wizard**: Property -> Rooms -> Style -> Interior Scope -> Budget -> Timeline -> Floor Plan Upload -> Submit (`POST /api/projects` + `POST /api/projects/:id/documents`).
-  - **Interactive 2D Floor Planner (`frontend/src/components/TwoDStudio.jsx`)**: Real coordinate system in Feet, furniture/carpentry/opening/MEP library, drag-and-drop, 0.5 ft snap-to-grid, undo/redo, layers filter, reference floor-plan image underlay, and persistent version saving (`POST /api/projects/:id/designs`).
-  - **Interactive 3D Visualization (`frontend/src/components/ThreeCanvas.jsx`)**: Real Three.js WebGL room engine synchronized 1:1 with 2D layout geometry, dimensions, wall/floor colors, orbit controls, Isometric / Top-Down / Walkthrough camera modes, Day/Night lighting, and PNG render export.
-  - **Materials Catalogue**: Searchable, filterable SKU catalog with project shortlisting.
-  - **Automated BOM & BOQ Engine (`backend/src/services/estimationEngine.js`)**: Room-wise & category-wise BOQ (material + labour rates, GST) and wastage-adjusted BOM across Economy, Standard, Premium, and Luxury tiers with CSV/Excel and Print/PDF exports.
-  - **Proposals & Digital Signoff**: Branded versioned proposals; Customer approval runs an atomic transaction transitioning the project to `EXECUTION` and generating stage-wise GST invoices.
-  - **Payments, Tracking, Documents, Support & AI Assistant**: Razorpay sandbox order & verified transaction settlement, WBS task progress, file uploads to `/uploads`, support ticket threads, and context-isolated AI assistant.
-- **Admin & Staff ERP Portal (`/admin` experience)**
-  - **Executive Dashboard**: Real-time KPIs, Recharts stage distribution chart, low-stock alerts, audit activity, and Table/Grid project portfolio.
-  - **CRM & Leads**: Manage website enquiries and convert leads into Customer + Property + Project in a single transaction (`POST /api/leads/:id/convert`).
-  - **Procurement & Inventory**: Vendor directory, Purchase Orders, and Goods Receipt Notes (`PATCH /api/purchase-orders/:id/receive`) that automatically increment material stock.
-  - **Finance & Expenses**: Customer invoices, payment verification, and site expense tracking.
-  - **Governance**: Role-based user management (`SUPER_ADMIN`, `ADMIN`, `DESIGNER`, `ESTIMATOR`, `PROJECT_MANAGER`, `PROCUREMENT`, `FINANCE`, `CONTRACTOR`, `VENDOR`), immutable Audit Logs, and configurable estimation settings (`GST %`, `Wastage %`, `Design/PM Fees`).
-
----
-
-## Running Locally
-
-### 1. Backend API
 ```bash
-cd backend
-npm install
-npx prisma db push
-npx prisma generate
-npm run seed
-npm run dev
-```
-- API Server: `http://localhost:4000`
-- Health Check: `http://localhost:4000/health`
+# 1. Install backend & frontend dependencies, sync database, and build frontend
+npm run build
 
-### 2. Frontend Web Application
+# 2. Start the unified server (serves API + built React app on http://localhost:4000)
+npm start
+```
+
+### Environment Variables (`backend/.env`)
+
+```env
+DATABASE_URL="file:./dev.db"              # Use PostgreSQL URL in production
+PORT=4000
+NODE_ENV=development
+JWT_SECRET="minimum-24-char-random-secret" # Required in production
+CLIENT_ORIGIN="http://localhost:4000"
+ENABLE_DEMO_SEED=true                     # Set false in real production
+OPENAI_API_KEY=""                         # Optional: enables live OpenAI tool-calling chat
+GEMINI_API_KEY=""                         # Optional: enables Gemini Vision floor-plan OCR & embeddings
+```
+
+## Automated Testing
+
 ```bash
-cd frontend
-npm install
-npm run dev
+# Ensure server is running on http://localhost:4000, then run:
+npm test --prefix backend
+
+# Run Master Prompt QA suite specifically:
+node --test backend/tests/master_platform_qa.test.js backend/tests/ai_platform_upgrade.test.js
 ```
-- Web App: `http://localhost:5173`
 
-### 3. Production Build & PostgreSQL Switch
-- By default in local sandbox dev, `backend/prisma/schema.prisma` uses SQLite (`backend/prisma/dev.db`) so it runs zero-config without Docker.
-- For PostgreSQL production deployment, copy `backend/prisma/schema.postgres.prisma` to `backend/prisma/schema.prisma`, set `DATABASE_URL` in `backend/.env` (matching `docker-compose.yml` or your managed Postgres), and run `npx prisma migrate deploy`.
-- Optional environment variables in `backend/.env`:
-  - `OPENAI_API_KEY`: Enables OpenAI chat and project calculation tools in `/api/ai/chat`. When unset, the built-in local engine is used; configured OpenAI errors are reported rather than silently falling back. Keep the key server-side.
-  - `OPENAI_MODEL`: Configurable OpenAI model (default: `gpt-4o-mini`).
-  - `GEMINI_API_KEY`: Separately enables Gemini-powered floor-plan vision, document embeddings and design enrichment.
-  - `AI_RATE_LIMIT_MAX`: Per-minute AI chat request limit per authenticated user (default: `25`).
-  - `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`: Enables live Razorpay order mode.
+## Render Production Deployment
 
-OpenAI chat sends the user's message, bounded conversation history, authorized project context, relevant knowledge excerpts and any requested calculation results to OpenAI. Gemini embeddings may separately send search queries to Google when Gemini is configured. Configure providers only if this data sharing is appropriate for your deployment.
-
-In the DEZINE AI widget, authorized users can use **Import leads** to preview and import spreadsheets, or **Upload PDF / Excel** to process a knowledge document for the selected project. Unassigned or review-required documents must be associated or reviewed in the Knowledge Base before they can be used in chat. PDF knowledge upload does not create CRM leads.
-
-For an authorized selected project, **Generate BOM & BOQ** immediately creates and audits saved revisions using the ERP calculation engine. The explicit chat commands `/generate bom`, `/generate boq`, and `/generate bom and boq` do the same without an OpenAI call. Repeating a command creates new revisions; review the reported assumptions and warnings before using the results.
-
----
-
-## Demo Accounts (Password: `Password123!`)
-| Role | Email | Portal |
-| :--- | :--- | :--- |
-| **Customer** | `customer@example.com` | Customer Portal (`Priya Sharma`, 2 projects) |
-| **Customer** | `rahul.customer@example.com` | Customer Portal (`Rahul Mehta`, 1 project) |
-| **Super Admin** | `admin@example.com` | Admin Portal (`Vikramaditya Rao`) |
-| **Designer** | `designer@example.com` | Admin Portal (`Ananya Roy`) |
-| **Project Manager** | `pm@example.com` | Admin Portal (`Karthik Nair`) |
-| **Estimator** | `estimator@example.com` | Admin Portal (`Meera Iyer`) |
+- Blueprint file: [render.yaml](./render.yaml) (`buildCommand: npm run build`, `startCommand: npm start`, `healthCheckPath: /health`).
+- Set `JWT_SECRET`, `DATABASE_URL` (Render PostgreSQL), `CLIENT_ORIGIN`, and optionally `OPENAI_API_KEY` / `GEMINI_API_KEY` in the Render Dashboard Environment tab.

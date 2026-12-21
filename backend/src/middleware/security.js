@@ -42,7 +42,7 @@ const BLOCKED_EXTENSIONS = new Set([
   '.exe', '.bat', '.cmd', '.ps1', '.sh', '.php', '.py', '.rb', '.jar', '.msi', '.dll'
 ]);
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 function hasMagicBytes(buf, ext) {
   if (!buf || buf.length < 2) return false;
@@ -57,14 +57,15 @@ function hasMagicBytes(buf, ext) {
     if (/<script[\s>]|<html[\s>]|<svg[\s>]|javascript:/i.test(sample)) return false;
     return true;
   }
-  if (ext === '.dwg' || ext === '.dxf') return true;
+  if (ext === '.dxf') return /\bSECTION\b/i.test(buf.slice(0, 4096).toString('ascii'));
+  if (ext === '.dwg') return /^AC(?:10|15|18|21|24|27|32|33)[0-9]{2}$/.test(buf.slice(0, 6).toString('ascii'));
   return false;
 }
 
 /**
  * Validates uploaded document extension, size, magic-bytes signature, and generates a safe server filename.
  */
-export function validateUploadPayload({ fileName, base64Data, mimeType = '' }) {
+export function validateUploadPayload({ fileName, base64Data, mimeType = '', maxBytes = MAX_UPLOAD_BYTES }) {
   const safeOriginal = path.basename(String(fileName || ''));
   if (!safeOriginal || safeOriginal.includes('..') || safeOriginal.includes('\0')) {
     return { valid: false, message: 'Invalid filename' };
@@ -84,8 +85,8 @@ export function validateUploadPayload({ fileName, base64Data, mimeType = '' }) {
   if (!rawB64) return { valid: false, message: 'Empty file upload payload.' };
 
   const buffer = Buffer.from(rawB64, 'base64');
-  if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
-    return { valid: false, message: `File size must be between 1 byte and ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.` };
+  if (!buffer.length || buffer.length > maxBytes) {
+    return { valid: false, message: `File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB.` };
   }
   if (!hasMagicBytes(buffer, ext)) {
     return { valid: false, message: `File contents do not match ${ext} signature or contain unsafe markup.` };

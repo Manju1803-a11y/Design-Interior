@@ -15,14 +15,12 @@ import {
   CheckSquare,
   MessageSquare,
   Bot,
-  LifeBuoy,
   Users,
   UserPlus,
   Truck,
   Package,
   ShoppingCart,
   Receipt,
-  BarChart3,
   Settings,
   Shield,
   ClipboardList,
@@ -65,38 +63,14 @@ export default function Sidebar({
         { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
         { id: 'My Properties', label: 'My Properties', icon: Building2 },
         { id: 'My Projects', label: 'My Projects', icon: FolderKanban },
-        { id: 'Requirement Wizard', label: 'New Project Wizard', icon: Wand2 }
-      ]
-    },
-    {
-      title: 'DESIGN STUDIO',
-      items: [
-        { id: 'Floor Plan Upload', label: 'Floor Plan Upload', icon: FileSpreadsheet },
-        { id: '2D Designer', label: '2D Floor Planner', icon: Compass },
-        { id: '3D Visualization', label: '3D Interior Designer', icon: Box },
+        { id: 'Requirement Wizard', label: 'New Project Wizard', icon: Wand2 },
+        { id: '2D Designer', label: '2D & 3D Room Studio', icon: Compass },
         { id: 'Design Approvals', label: 'Design Approvals', icon: Award },
-        { id: 'Materials', label: 'Material Library', icon: Layers }
-      ]
-    },
-    {
-      title: 'ESTIMATION & COMMERCIAL',
-      items: [
-        { id: 'BOQ & BOM', label: 'BOM & BOQ Generator', icon: Calculator },
-        { id: 'Cost Estimation', label: 'Cost Estimation', icon: DollarSign },
-        { id: 'Proposals', label: 'Quotations & Proposals', icon: FileText },
+        { id: 'Proposals', label: 'My Quotations', icon: FileText },
         { id: 'Work Orders', label: 'Work Orders', icon: Briefcase },
-        { id: 'Payments', label: 'Payments & Invoices', icon: CreditCard }
-      ]
-    },
-    {
-      title: 'EXECUTION & SUPPORT',
-      items: [
-        { id: 'Project Tracking', label: 'Project Tracking', icon: CheckSquare },
         { id: 'Daily Site Reports', label: 'Site Updates', icon: ClipboardCheck },
-        { id: 'Documents', label: 'Documents', icon: FolderOpen },
-        { id: 'AI Assistant', label: 'AI Design Assistant', icon: Bot },
-        { id: 'Support', label: 'Support & Messages', icon: LifeBuoy },
-        { id: 'Profile', label: 'My Profile', icon: Settings }
+        { id: 'Payments', label: 'Payments', icon: CreditCard },
+        { id: 'AI Assistant', label: 'AI Assistant', icon: Bot }
       ]
     }
   ];
@@ -105,9 +79,7 @@ export default function Sidebar({
     {
       title: 'EXECUTIVE',
       items: [
-        { id: 'Overview', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard' },
-        { id: 'Analytics', label: 'Analytics', icon: BarChart3, perm: 'analytics' },
-        { id: 'Reports', label: 'Management Reports', icon: TrendingUp, perm: 'reports' }
+        { id: 'Overview', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard' }
       ]
     },
     {

@@ -362,6 +362,7 @@ model Project {
   requirements       ProjectRequirement?
   designs            DesignVersion[]
   estimates          Estimate[]
+  tierEstimates      TierEstimate[]
   proposals          Proposal[]
   tasks              Task[]
   invoices           Invoice[]
@@ -413,6 +414,12 @@ model ProjectRequirement {
   plumbingWork    Boolean  @default(false)
   timelineWeeks   Int      @default(8)
   specialNotes    String?
+  propertyAddressJson Json?
+  wizardDraftJson     Json?
+  interiorScopeJson   Json?
+  budgetJson          Json?
+  timelineJson        Json?
+  floorPlansJson      Json?
   submittedAt     DateTime @default(now())
 }
 
@@ -435,6 +442,7 @@ model DesignVersion {
   id                String    @id @default(cuid())
   projectId         String
   project           Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tierEstimates     TierEstimate[]
   roomId            String?
   version           Int       @default(1)
   title             String    @default("Initial 2D/3D Concept")
@@ -455,6 +463,7 @@ model DesignVersion {
 
 model Vendor {
   id               String            @id @default(cuid())
+  companyId        String            @default("default")
   partnerType      String            @default("VENDOR") // VENDOR, SUPPLIER
   name             String
   category         String
@@ -479,10 +488,13 @@ model Vendor {
   vendorPayments   VendorPayment[]
   labourWorkers    LabourWorker[]
   createdAt        DateTime          @default(now())
+
+  @@index([companyId, partnerType, status])
 }
 
 model Material {
   id                String                     @id @default(cuid())
+  companyId     String            @default("default")
   name              String
   category          String
   brand             String                     @default("Studio Select")
@@ -496,7 +508,7 @@ model Material {
   costPrice         Float                      @default(0)
   unitPrice         Float
   gstPct            Float                      @default(18)
-  sku               String?                    @unique
+  sku               String?
   stockQty          Float                      @default(100)
   minStock          Float                      @default(20)
   swatchColor       String                     @default("#B8A995")
@@ -512,9 +524,13 @@ model Material {
   materialIssues    MaterialIssue[]
   finishes          MaterialFinish[]
   rateHistory       MaterialRateHistory[]
+  priceListRates    PriceListMaterialRate[]
   designAssignments DesignMaterialAssignment[]
   bomItems          BOMItem[]
   createdAt         DateTime                   @default(now())
+
+  @@unique([companyId, sku])
+  @@index([companyId, category, status])
 }
 
 model ProjectMaterial {
@@ -549,6 +565,86 @@ model Estimate {
   notes         String?
   items         EstimateItem[]
   createdAt     DateTime @default(now())
+}
+
+model PriceListVersion {
+  id              String                  @id @default(cuid())
+  companyId       String                  @default("default")
+  version         Int
+  status          String                  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  effectiveAt     DateTime
+  sourceFileName  String?
+  sourceDigest    String?
+  uploadedById    String?
+  publishedById   String?
+  publishedAt     DateTime?
+  materialRates   PriceListMaterialRate[]
+  labourRates     PriceListLabourRate[]
+  tierEstimates   TierEstimate[]
+  createdAt       DateTime                @default(now())
+
+  @@unique([companyId, version])
+  @@index([companyId, status, effectiveAt])
+}
+
+model PriceListMaterialRate {
+  id                 String           @id @default(cuid())
+  priceListVersionId String
+  priceListVersion   PriceListVersion @relation(fields: [priceListVersionId], references: [id], onDelete: Cascade)
+  materialId         String?
+  material           Material?        @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  sku                String
+  tier               String // Q1, Q2, Q3
+  grade              String?
+  unit               String
+  costRatePaise      Int
+  wastagePct         Float?
+  gstPct             Float?
+  createdAt          DateTime         @default(now())
+
+  @@unique([priceListVersionId, sku, tier])
+  @@index([sku, tier])
+}
+
+model PriceListLabourRate {
+  id                 String           @id @default(cuid())
+  priceListVersionId String
+  priceListVersion   PriceListVersion @relation(fields: [priceListVersionId], references: [id], onDelete: Cascade)
+  trade              String
+  tier               String // Q1, Q2, Q3
+  unit               String
+  ratePaise          Int
+  createdAt          DateTime         @default(now())
+
+  @@unique([priceListVersionId, trade, tier])
+  @@index([trade, tier])
+}
+
+model TierEstimate {
+  id                 String           @id @default(cuid())
+  projectId          String
+  project            Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  designVersionId    String?
+  designVersion      DesignVersion?   @relation(fields: [designVersionId], references: [id], onDelete: SetNull)
+  priceListVersionId String
+  priceListVersion   PriceListVersion @relation(fields: [priceListVersionId], references: [id], onDelete: Restrict)
+  tier               String // Q1, Q2, Q3
+  revision           Int
+  status             String // AVAILABLE, BLOCKED
+  internalCostPaise  Int?
+  materialCostPaise  Int?
+  labourCostPaise    Int?
+  sellingPricePaise  Int?
+  taxPaise           Int?
+  totalPaise         Int?
+  calculationSnapshot Json
+  missingItems       Json?
+  createdById        String?
+  createdAt          DateTime         @default(now())
+
+  @@unique([projectId, tier, revision])
+  @@index([projectId, createdAt])
+  @@index([priceListVersionId])
 }
 
 model Proposal {
@@ -820,6 +916,7 @@ model VendorPayment {
 
 model LabourWorker {
   id             String             @id @default(cuid())
+  companyId      String             @default("default")
   workerCode     String             @unique
   name           String
   phone          String?
@@ -838,6 +935,8 @@ model LabourWorker {
   payments       LabourPayment[]
   workLogs       LabourWorkLog[]
   createdAt      DateTime           @default(now())
+
+  @@index([companyId, status])
 }
 
 model LabourAttendance {

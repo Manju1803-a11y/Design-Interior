@@ -83,21 +83,26 @@ export default function TwoDStudio({
   const [zoom, setZoom] = useState(1);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [activeLayer, setActiveLayer] = useState('All');
-  const [underlayUrl, setUnderlayUrl] = useState(null);
+  const [underlayUrl, setUnderlayUrl] = useState(initialLayout?.underlayUrl || null);
   const [versionTitle, setVersionTitle] = useState('');
   const [saving, setSaving] = useState(false);
 
   const canvasRef = useRef(null);
+  const dragStartItemsRef = useRef(null);
 
   useEffect(() => {
-    if (initialLayout?.items) {
-      setItems(initialLayout.items);
-      setRoomLengthFt(initialLayout.roomLengthFt || defaultLen);
-      setRoomWidthFt(initialLayout.roomWidthFt || defaultWid);
-      setWallHeightFt(initialLayout.wallHeightFt || 10);
-      setWallColor(initialLayout.wallColor || '#F7F5F0');
-      setFloorColor(initialLayout.floorColor || '#C89D66');
-    }
+    setItems(initialLayout?.items || []);
+    setRoomLengthFt(initialLayout?.roomLengthFt || defaultLen);
+    setRoomWidthFt(initialLayout?.roomWidthFt || defaultWid);
+    setWallHeightFt(initialLayout?.wallHeightFt || room?.heightFt || 10);
+    setWallThicknessMm(initialLayout?.wallThicknessMm || 150);
+    setUnitSystem(initialLayout?.unitSystem || 'mm');
+    setWallColor(initialLayout?.wallColor || room?.wallColor || '#F7F5F0');
+    setFloorColor(initialLayout?.floorColor || room?.floorColor || '#C89D66');
+    setUnderlayUrl(initialLayout?.underlayUrl || null);
+    setSelectedId(null);
+    setHistory([]);
+    setFuture([]);
   }, [initialLayout]);
 
   const commitItems = (nextItems) => {
@@ -128,6 +133,7 @@ export default function TwoDStudio({
     e.stopPropagation();
     setSelectedId(item.id);
     if (readOnly) return;
+    dragStartItemsRef.current = items;
     setDraggingId(item.id);
     const rect = canvasRef.current.getBoundingClientRect();
     const pointerXFt = (e.clientX - rect.left) / (PX_PER_FT * zoom);
@@ -146,8 +152,9 @@ export default function TwoDStudio({
       ny = Math.round(ny * 2) / 2;
     }
 
-    nx = Math.max(0, Math.min(roomLengthFt - 0.5, nx));
-    ny = Math.max(0, Math.min(roomWidthFt - 0.5, ny));
+    const draggedItem = items.find((i) => i.id === draggingId);
+    nx = Math.max(0, Math.min(roomLengthFt - Number(draggedItem?.wFt || 0), nx));
+    ny = Math.max(0, Math.min(roomWidthFt - Number(draggedItem?.dFt || 0), ny));
 
     setItems((prev) =>
       prev.map((i) => (i.id === draggingId ? { ...i, xFt: Number(nx.toFixed(2)), yFt: Number(ny.toFixed(2)) } : i))
@@ -155,7 +162,18 @@ export default function TwoDStudio({
   };
 
   const handlePointerUp = () => {
-    if (draggingId) setDraggingId(null);
+    if (!draggingId) return;
+    const startItems = dragStartItemsRef.current;
+    if (startItems) {
+      const before = startItems.find((item) => item.id === draggingId);
+      const after = items.find((item) => item.id === draggingId);
+      if (before?.xFt !== after?.xFt || before?.yFt !== after?.yFt) {
+        setHistory((h) => [...h.slice(-20), startItems]);
+        setFuture([]);
+      }
+    }
+    dragStartItemsRef.current = null;
+    setDraggingId(null);
   };
 
   const addItem = (libItem) => {
@@ -185,7 +203,7 @@ export default function TwoDStudio({
 
   const updateSelected = (patch) => {
     if (!selectedId) return;
-    setItems((prev) => prev.map((i) => (i.id === selectedId ? { ...i, ...patch } : i)));
+    commitItems(items.map((i) => (i.id === selectedId ? { ...i, ...patch } : i)));
   };
 
   const deleteSelected = () => {
@@ -214,6 +232,7 @@ export default function TwoDStudio({
     unitSystem,
     wallColor,
     floorColor,
+    underlayUrl,
     items: items.map((it) => ({
       ...it,
       wMm: Math.round(Number(it.wFt || 0) * FT_TO_MM),

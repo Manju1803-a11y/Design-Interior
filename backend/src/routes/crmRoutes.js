@@ -731,6 +731,22 @@ router.patch('/leads/:id', auth(), requirePermission('leads', 'EDIT'), async (re
   res.json(updated);
 });
 
+router.delete('/leads/:id', auth(), requirePermission('leads', 'DELETE'), async (req, res) => {
+  const scopeWhere = buildLeadScopeWhere(req.user, req.authScope);
+  const lead = await prisma.lead.findFirst({
+    where: { id: req.params.id, ...scopeWhere },
+    select: { id: true, name: true, stage: true, convertedProjectId: true, convertedCustomerId: true }
+  });
+  if (!lead) return res.status(404).json({ message: 'Lead not found or access denied' });
+  if (lead.stage === 'CONVERTED' || lead.convertedProjectId || lead.convertedCustomerId) {
+    return res.status(409).json({ message: 'Converted leads cannot be deleted because they are linked to customer and project records.' });
+  }
+
+  await prisma.lead.delete({ where: { id: lead.id } });
+  await recordAudit(req.user.id, 'LEAD_DELETED', 'Lead', lead.id, `Deleted CRM lead ${lead.name}`);
+  res.json({ message: 'Lead deleted successfully', id: lead.id });
+});
+
 router.get('/leads/:id/activities', auth(), requirePermission('leads', 'VIEW'), async (req, res) => {
   const scopeWhere = buildLeadScopeWhere(req.user, req.authScope);
   const lead = await prisma.lead.findFirst({ where: { id: req.params.id, ...scopeWhere }, select: { id: true } });

@@ -6,8 +6,9 @@ import { prisma, WORKFORCE_ROLES, makeDocNumber } from '../utils/roles.js';
 const router = express.Router();
 
 // Strictly workforce/admin staff only — never exposed to customers
-router.get('/workers', auth(WORKFORCE_ROLES), async (_req, res) => {
+router.get('/workers', auth(WORKFORCE_ROLES), async (req, res) => {
   const workers = await prisma.labourWorker.findMany({
+    where: { companyId: req.user.companyId || 'default' },
     include: {
       vendor: { select: { id: true, name: true } },
       assignments: { where: { status: 'ACTIVE' }, include: { project: { select: { id: true, name: true, projectNumber: true } } } },
@@ -36,6 +37,7 @@ router.post('/workers', auth(WORKFORCE_ROLES), async (req, res) => {
   const worker = await prisma.labourWorker.create({
     data: {
       ...parsed.data,
+      companyId: req.user.companyId || 'default',
       vendorId: parsed.data.vendorId || null,
       workerCode: makeDocNumber('LBR')
     }
@@ -55,6 +57,8 @@ router.patch('/workers/:id', auth(WORKFORCE_ROLES), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid worker update' });
 
+  const existing = await prisma.labourWorker.findFirst({ where: { id: req.params.id, companyId: req.user.companyId || 'default' } });
+  if (!existing) return res.status(404).json({ message: 'Worker not found' });
   const updated = await prisma.labourWorker.update({ where: { id: req.params.id }, data: parsed.data });
   res.json(updated);
 });
@@ -64,6 +68,7 @@ router.get('/attendance', auth(WORKFORCE_ROLES), async (req, res) => {
   const { date, projectId, workerId } = req.query;
   const rows = await prisma.labourAttendance.findMany({
     where: {
+      worker: { companyId: req.user.companyId || 'default' },
       ...(date ? { attendanceDate: String(date) } : {}),
       ...(projectId ? { projectId: String(projectId) } : {}),
       ...(workerId ? { workerId: String(workerId) } : {})
@@ -90,8 +95,15 @@ router.post('/attendance', auth(WORKFORCE_ROLES), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid attendance payload' });
 
+  const worker = await prisma.labourWorker.findFirst({ where: { id: parsed.data.workerId, companyId: req.user.companyId || 'default' } });
+  if (!worker) return res.status(404).json({ message: 'Worker not found' });
+  if (parsed.data.projectId) {
+    const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, companyId: req.user.companyId || 'default' } });
+    if (!project) return res.status(404).json({ message: 'Project not found' });
+  }
+
   const existing = await prisma.labourAttendance.findFirst({
-    where: { workerId: parsed.data.workerId, attendanceDate: parsed.data.attendanceDate }
+    where: { workerId: parsed.data.workerId, projectId: parsed.data.projectId || null, attendanceDate: parsed.data.attendanceDate }
   });
 
   const record = existing
@@ -109,8 +121,9 @@ router.post('/attendance', auth(WORKFORCE_ROLES), async (req, res) => {
 });
 
 // ── PROJECT LABOUR ALLOCATION ──────────────────────────────────────────────────
-router.get('/assignments', auth(WORKFORCE_ROLES), async (_req, res) => {
+router.get('/assignments', auth(WORKFORCE_ROLES), async (req, res) => {
   const assignments = await prisma.labourAssignment.findMany({
+    where: { worker: { companyId: req.user.companyId || 'default' }, project: { companyId: req.user.companyId || 'default' } },
     include: {
       worker: { select: { id: true, workerCode: true, name: true, skillType: true, skillLevel: true, dailyWage: true } },
       project: { select: { id: true, name: true, projectNumber: true, location: true } }
@@ -131,6 +144,12 @@ router.post('/assignments', auth(WORKFORCE_ROLES), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid allocation payload' });
 
+  const [worker, project] = await Promise.all([
+    prisma.labourWorker.findFirst({ where: { id: parsed.data.workerId, companyId: req.user.companyId || 'default' } }),
+    prisma.project.findFirst({ where: { id: parsed.data.projectId, companyId: req.user.companyId || 'default' } })
+  ]);
+  if (!worker || !project) return res.status(404).json({ message: 'Worker or project not found' });
+
   const assignment = await prisma.labourAssignment.create({
     data: { ...parsed.data, status: 'ACTIVE' },
     include: {
@@ -145,6 +164,10 @@ router.post('/assignments', auth(WORKFORCE_ROLES), async (req, res) => {
 router.patch('/assignments/:id', auth(WORKFORCE_ROLES), async (req, res) => {
   const status = z.enum(['ACTIVE', 'COMPLETED']).safeParse(req.body.status);
   if (!status.success) return res.status(400).json({ message: 'Invalid assignment status' });
+  const assignment = await prisma.labourAssignment.findFirst({
+    where: { id: req.params.id, worker: { companyId: req.user.companyId || 'default' }, project: { companyId: req.user.companyId || 'default' } }
+  });
+  if (!assignment) return res.status(404).json({ message: 'Assignment not found' });
   const updated = await prisma.labourAssignment.update({
     where: { id: req.params.id },
     data: { status: status.data, endDate: status.data === 'COMPLETED' ? new Date().toISOString().slice(0, 10) : null }
@@ -153,8 +176,9 @@ router.patch('/assignments/:id', auth(WORKFORCE_ROLES), async (req, res) => {
 });
 
 // ── WAGE & ADVANCE PAYMENTS ────────────────────────────────────────────────────
-router.get('/payments', auth(WORKFORCE_ROLES), async (_req, res) => {
+router.get('/payments', auth(WORKFORCE_ROLES), async (req, res) => {
   const payments = await prisma.labourPayment.findMany({
+    where: { worker: { companyId: req.user.companyId || 'default' } },
     include: {
       worker: { select: { id: true, workerCode: true, name: true, skillType: true, dailyWage: true, advanceBalance: true } }
     },
@@ -181,8 +205,12 @@ router.post('/payments', auth(WORKFORCE_ROLES), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Invalid wage payment details' });
 
-  const worker = await prisma.labourWorker.findUnique({ where: { id: parsed.data.workerId } });
+  const worker = await prisma.labourWorker.findFirst({ where: { id: parsed.data.workerId, companyId: req.user.companyId || 'default' } });
   if (!worker) return res.status(404).json({ message: 'Worker not found' });
+  if (parsed.data.projectId) {
+    const project = await prisma.project.findFirst({ where: { id: parsed.data.projectId, companyId: req.user.companyId || 'default' } });
+    if (!project) return res.status(404).json({ message: 'Project not found' });
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     if (parsed.data.paymentType === 'ADVANCE') {

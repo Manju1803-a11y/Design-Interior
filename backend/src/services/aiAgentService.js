@@ -5,6 +5,7 @@ import { checkUserPermission, buildProjectScopeWhere } from './rbacService.js';
 import { retrieveKnowledgeChunks } from './knowledgeRetrievalService.js';
 import { calculateProjectQuantities, round2 } from './quantityEngine.js';
 import { computeProjectCosting } from './costingEngine.js';
+import { isSceneModificationIntent, executeSceneModification } from './aiSceneModifier.js';
 
 const defaultPrisma = new PrismaClient();
 
@@ -385,7 +386,7 @@ export async function loadPortfolioAndCatalogueContext(user, permissions, prisma
         })
       : Promise.resolve([]),
     prisma.material.findMany({
-      where: { status: 'ACTIVE' },
+      where: { companyId: user.companyId || 'default', status: 'ACTIVE' },
       orderBy: { name: 'asc' },
       take: 30,
       select: {
@@ -1005,13 +1006,13 @@ const AI_TOOLS_DECLARATIONS = [
 ];
 
 async function loadAiCalculationData(projectContext, prisma) {
-  const [project, materials, configSetting, components] = await Promise.all([
-    prisma.project.findUnique({ where: { id: projectContext.id }, include: { rooms: true, designs: { orderBy: { version: 'desc' }, take: 1 } } }),
-    prisma.material.findMany({ include: { supplier: { select: { id: true, name: true } } } }),
+  const project = await prisma.project.findUnique({ where: { id: projectContext.id }, include: { rooms: true, designs: { orderBy: { version: 'desc' }, take: 1 } } });
+  if (!project) throw new AiServiceError(404, 'Project not found');
+  const [materials, configSetting, components] = await Promise.all([
+    prisma.material.findMany({ where: { companyId: project.companyId }, include: { supplier: { select: { id: true, name: true } } } }),
     prisma.systemSetting.findUnique({ where: { key: 'estimation_config' } }),
     prisma.designComponent.findMany({ where: { projectId: projectContext.id } })
   ]);
-  if (!project) throw new AiServiceError(404, 'Project not found');
   return {
     project,
     materials,
@@ -1310,15 +1311,36 @@ export async function processAiChat({ user, body, prisma = defaultPrisma }) {
   const systemPrompt = buildSystemPrompt({ user, permissions, projectContext, portfolio, retrievedChunks });
   const priorMessages = Array.isArray(existingSession?.messages) ? existingSession.messages : [];
 
+  // 3.5. If user issued a direct 2D/3D scene modification instruction for an active project, apply it to the live DesignVersion
+  let sceneUpdate = null;
+  if (projectContext && isSceneModificationIntent(message)) {
+    const mod = await executeSceneModification({
+      projectId: projectContext.id,
+      instruction: message,
+      user,
+      prisma
+    });
+    if (mod?.applied) {
+      sceneUpdate = mod;
+    }
+  }
+
   // 4. Generate reply via OpenAI (with ERP tool calling) or the local ERP engine
-  const openAiResult = await callOpenAiAgent({
-    systemPrompt,
-    historyMessages: priorMessages,
-    userMessage: message,
-    projectContext,
-    permissions,
-    prisma
-  });
+  const openAiResult = sceneUpdate
+    ? {
+        reply: `### 2D/3D Design Updated — ${projectContext.name} (Version v${sceneUpdate.version})\n\nApplied directly to your live 2D Floor Plan & 3D Interior Scene:\n${sceneUpdate.changes.map((c) => `- **${c}**`).join('\n')}\n\n**Updated Project Costing:**\n- **Recalculated Project Estimate:** ${formatINR(sceneUpdate.updatedCost)}\n- **BOM Material Entries:** ${sceneUpdate.bomItemCount}\n- **BOQ Work Items:** ${sceneUpdate.boqItemCount}\n\nOpen **2D Floor Planner** or **3D Interior Designer** to inspect the live change, or use **Undo** to revert to the previous revision.`,
+        provider: 'dezine-scene-engine',
+        model: 'ai-2d-3d-modifier-v1',
+        toolCalls: [{ name: 'modify_2d_3d_scene', result: { version: sceneUpdate.version, changes: sceneUpdate.changes, updatedCost: sceneUpdate.updatedCost } }]
+      }
+    : await callOpenAiAgent({
+        systemPrompt,
+        historyMessages: priorMessages,
+        userMessage: message,
+        projectContext,
+        permissions,
+        prisma
+      });
 
   const replyResult = openAiResult || {
     reply: generateLocalFallbackResponse({ message, user, permissions, projectContext, portfolio, retrievedChunks }),
@@ -1385,7 +1407,8 @@ export async function processAiChat({ user, body, prisma = defaultPrisma }) {
     model: replyResult.model,
     toolCalls: replyResult.toolCalls || [],
     sources,
-    attachments
+    attachments,
+    ...(sceneUpdate ? { sceneUpdate } : {})
   };
 }
 

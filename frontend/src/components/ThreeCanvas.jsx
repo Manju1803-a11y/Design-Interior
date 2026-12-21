@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  Sun, Moon, Eye, EyeOff, Maximize2, Compass, Camera, RotateCcw, ZoomIn, ZoomOut, Move, Layers, Upload
+  Sun, Moon, Eye, EyeOff, Maximize2, Minimize2, Compass, Camera, RotateCcw, ZoomIn, ZoomOut, Move, Layers, Upload,
+  Play, Pause, Square, Video, Sparkles, SplitSquareHorizontal
 } from 'lucide-react';
 
 const DEG2RAD = Math.PI / 180;
@@ -302,13 +303,36 @@ export default function ThreeCanvas({
     target: new THREE.Vector3(0, 2.5, 0)
   });
 
+  const containerWrapRef = useRef(null);
   const [isNight, setIsNight] = useState(false);
   const [camPreset, setCamPreset] = useState('iso');
   const [showWalls, setShowWalls] = useState(true);
   const [showCeiling, setShowCeiling] = useState(true);
   const [explodedView, setExplodedView] = useState(false);
+  const [beforeMode, setBeforeMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [walkPlaying, setWalkPlaying] = useState(false);
+  const [walkPath, setWalkPath] = useState('orbit'); // orbit | walkthrough | panorama360 | flyin
+  const [walkSpeed, setWalkSpeed] = useState(1.0);
+  const [isRecording, setIsRecording] = useState(false);
   const [webglError, setWebglError] = useState('');
   const gltfGroupRef = useRef(null);
+  const recorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const animStateRef = useRef({
+    walkPlaying: false,
+    walkPath: 'orbit',
+    walkSpeed: 1.0,
+    walkTime: 0,
+    buildProgress: 1,
+    furnitureProgress: 1
+  });
+
+  useEffect(() => {
+    animStateRef.current.walkPlaying = walkPlaying;
+    animStateRef.current.walkPath = walkPath;
+    animStateRef.current.walkSpeed = walkSpeed;
+  }, [walkPlaying, walkPath, walkSpeed]);
 
   const lenFt = Math.max(6, Number(layoutData?.roomLengthFt || 18));
   const widFt = Math.max(6, Number(layoutData?.roomWidthFt || 14));
@@ -527,6 +551,55 @@ export default function ThreeCanvas({
     let frameId;
     const animate = () => {
       frameId = requestAnimationFrame(animate);
+      const a = animStateRef.current;
+      // 1. Cinematic Walkthrough Camera Animation
+      if (a.walkPlaying) {
+        a.walkTime += 0.012 * a.walkSpeed;
+        const t = a.walkTime;
+        const st = camStateRef.current;
+        if (a.walkPath === 'orbit') {
+          st.theta += 0.008 * a.walkSpeed;
+          st.phi = 0.96 + Math.sin(t * 0.6) * 0.14;
+          applyCameraState();
+        } else if (a.walkPath === 'panorama360') {
+          camera.position.set(0, 5.2, 0);
+          camera.lookAt(Math.sin(t) * 10, 4.6, Math.cos(t) * 10);
+        } else if (a.walkPath === 'walkthrough') {
+          const rx = Math.sin(t * 0.7) * (lenFt * 0.3);
+          const rz = Math.cos(t * 0.5) * (widFt * 0.3);
+          camera.position.set(rx, 5.0, rz);
+          camera.lookAt(Math.sin(t * 0.7 + 0.6) * (lenFt * 0.25), 3.6, Math.cos(t * 0.5 + 0.6) * (widFt * 0.25));
+        } else if (a.walkPath === 'flyin') {
+          const prog = Math.min(1, (t % 4) / 4);
+          const ease = 1 - Math.pow(1 - prog, 3);
+          st.radius = Math.max(lenFt, widFt) * (2.1 - ease * 0.85);
+          st.theta = 0.4 + ease * 1.1;
+          st.phi = 0.55 + ease * 0.55;
+          applyCameraState();
+        }
+      }
+
+      // 2. Animated Room Construction
+      if (a.buildProgress < 1) {
+        a.buildProgress = Math.min(1, a.buildProgress + 0.025);
+        const e = 1 - Math.pow(1 - a.buildProgress, 3);
+        roomGroup.scale.set(1, Math.max(0.05, e), 1);
+      } else if (roomGroup.scale.y !== 1) {
+        roomGroup.scale.set(1, 1, 1);
+      }
+
+      // 3. Staggered Furniture Placement Animation
+      if (a.furnitureProgress < 1) {
+        a.furnitureProgress = Math.min(1, a.furnitureProgress + 0.022);
+        furnitureGroup.children.forEach((child, idx) => {
+          const localP = Math.max(0, Math.min(1, (a.furnitureProgress - idx * 0.06) / 0.55));
+          const ease = 1 - Math.pow(1 - localP, 3);
+          const baseY = child.userData?.baseY ?? 0;
+          child.position.y = baseY + (1 - ease) * 4.5;
+          child.scale.setScalar(Math.max(0.01, ease));
+        });
+      }
+
       renderer.render(scene, camera);
     };
     animate();
@@ -871,6 +944,10 @@ export default function ThreeCanvas({
     });
 
     pickableGroupsRef.current = pickable;
+    pickable.forEach((grp) => {
+      grp.userData.baseY = grp.position.y;
+    });
+    furnitureGroup.visible = !beforeMode;
 
     if (explodedView) {
       pickable.forEach((grp, idx) => {
@@ -892,6 +969,9 @@ export default function ThreeCanvas({
       showWalls,
       showCeiling,
       explodedView,
+      beforeMode,
+      walkPlaying,
+      walkPath,
       selectedId,
       itemCount: items.length,
       items: debugItems
@@ -904,8 +984,62 @@ export default function ThreeCanvas({
     lenFt, widFt, htFt, wallHex, wallTexture, wallTextureRotation,
     floorHex, floorTexture, floorTextureRotation, floorTextureScale,
     layoutData?.floorRoughness, JSON.stringify(items), selectedId, isNight, roomName,
-    showWalls, showCeiling, explodedView
+    showWalls, showCeiling, explodedView, beforeMode
   ]);
+
+  const triggerRoomConstructionAnim = () => {
+    animStateRef.current.buildProgress = 0.02;
+  };
+
+  const triggerFurniturePlacementAnim = () => {
+    setBeforeMode(false);
+    animStateRef.current.furnitureProgress = 0.01;
+  };
+
+  const toggleFullscreen = async () => {
+    const el = containerWrapRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      await el.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      await document.exitFullscreen?.().catch(() => {});
+      setIsFullscreen(false);
+    }
+  };
+
+  const toggleRecording = () => {
+    const canvas = rendererRef.current?.domElement;
+    if (!canvas || typeof MediaRecorder === 'undefined') return;
+    if (isRecording && recorderRef.current) {
+      recorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+    try {
+      const stream = canvas.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      recordedChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${roomName.replace(/\s+/g, '_')}_Walkthrough.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      setWalkPlaying(true);
+    } catch {
+      setIsRecording(false);
+    }
+  };
 
   const handleImportGlb = (e) => {
     const file = e.target.files?.[0];
@@ -944,7 +1078,7 @@ export default function ThreeCanvas({
   };
 
   return (
-    <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '1px solid var(--border-strong)', background: '#191917' }} data-testid="three-canvas-container">
+    <div ref={containerWrapRef} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '1px solid var(--border-strong)', background: '#191917' }} data-testid="three-canvas-container">
       {/* Top HUD Bar */}
       <div
         className="three-viewport-hud"
@@ -1068,10 +1202,56 @@ export default function ThreeCanvas({
           flexWrap: 'wrap'
         }}
       >
-        <div style={{ pointerEvents: 'auto', background: 'rgba(17,17,17,0.82)', color: '#D2CEC4', padding: '5px 10px', borderRadius: 8, fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Move size={12} color="#F5869E" /> Left-Drag: Orbit · Shift/Right-Drag: Pan · Scroll: Zoom · Click Object: Select
+        <div style={{ pointerEvents: 'auto', background: 'rgba(17,17,17,0.88)', color: '#E5DFD7', padding: '5px 10px', borderRadius: 10, fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', border: '1px solid rgba(135,169,107,0.35)' }}>
+          <button
+            type="button"
+            data-testid="walkthrough-play-pause"
+            className="btn btn-sm"
+            style={{ height: 26, padding: '0 9px', fontSize: 11, background: walkPlaying ? '#87A96B' : '#5A3E2B', color: '#FFF', border: 'none' }}
+            onClick={() => setWalkPlaying((p) => !p)}
+          >
+            {walkPlaying ? <Pause size={11} /> : <Play size={11} />} {walkPlaying ? 'Pause' : 'Walkthrough'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ height: 26, padding: '0 7px', fontSize: 11, background: 'rgba(255,255,255,0.1)', color: '#FFF', border: 'none' }}
+            onClick={() => { setWalkPlaying(false); animStateRef.current.walkTime = 0; setPresetView('iso'); }}
+            title="Stop Walkthrough"
+          >
+            <Square size={10} />
+          </button>
+          <select
+            value={walkPath}
+            onChange={(e) => setWalkPath(e.target.value)}
+            style={{ height: 26, fontSize: 11, background: '#241912', color: '#FFF', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, padding: '0 6px' }}
+          >
+            <option value="orbit">Orbital Showcase</option>
+            <option value="walkthrough">Room Walkthrough</option>
+            <option value="panorama360">360° Panorama</option>
+            <option value="flyin">Architectural Fly-In</option>
+          </select>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, margin: 0 }}>
+            <span>{walkSpeed.toFixed(1)}x</span>
+            <input type="range" min="0.5" max="2.5" step="0.25" value={walkSpeed} onChange={(e) => setWalkSpeed(Number(e.target.value))} style={{ width: 54 }} />
+          </label>
+          <button type="button" className="btn btn-sm" style={{ height: 26, padding: '0 8px', fontSize: 11, background: 'rgba(255,255,255,0.1)', color: '#FFF', border: 'none' }} onClick={triggerRoomConstructionAnim} title="Animate Room Construction">
+            <Sparkles size={11} /> Build
+          </button>
+          <button type="button" className="btn btn-sm" style={{ height: 26, padding: '0 8px', fontSize: 11, background: 'rgba(255,255,255,0.1)', color: '#FFF', border: 'none' }} onClick={triggerFurniturePlacementAnim} title="Animate Furniture Placement">
+            <Move size={11} /> Place
+          </button>
+          <button type="button" className="btn btn-sm" style={{ height: 26, padding: '0 8px', fontSize: 11, background: beforeMode ? '#87A96B' : 'rgba(255,255,255,0.1)', color: '#FFF', border: 'none' }} onClick={() => setBeforeMode((b) => !b)} title="Before / After Comparison">
+            <SplitSquareHorizontal size={11} /> {beforeMode ? 'After' : 'Before'}
+          </button>
+          <button type="button" className="btn btn-sm" style={{ height: 26, padding: '0 8px', fontSize: 11, background: isRecording ? '#DC2626' : 'rgba(255,255,255,0.1)', color: '#FFF', border: 'none' }} onClick={toggleRecording} title="Record WebM Walkthrough Video">
+            <Video size={11} /> {isRecording ? 'Stop Rec' : 'Rec'}
+          </button>
         </div>
         <div style={{ pointerEvents: 'auto', display: 'flex', gap: 4 }}>
+          <button type="button" className="btn btn-sm" style={{ height: 28, padding: '0 8px', background: 'rgba(17,17,17,0.86)', color: '#FFF', border: '1px solid rgba(255,255,255,0.16)' }} onClick={toggleFullscreen} title="Toggle Fullscreen">
+            {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          </button>
           <button type="button" data-testid="cam-zoom-in" className="btn btn-sm" style={{ height: 28, padding: '0 8px', background: 'rgba(17,17,17,0.86)', color: '#FFF', border: '1px solid rgba(255,255,255,0.16)' }} onClick={() => handleZoomStep(-4)} title="Zoom In"><ZoomIn size={13} /></button>
           <button type="button" data-testid="cam-zoom-out" className="btn btn-sm" style={{ height: 28, padding: '0 8px', background: 'rgba(17,17,17,0.86)', color: '#FFF', border: '1px solid rgba(255,255,255,0.16)' }} onClick={() => handleZoomStep(4)} title="Zoom Out"><ZoomOut size={13} /></button>
         </div>

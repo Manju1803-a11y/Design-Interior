@@ -46,14 +46,73 @@ function pickMat(materials, preferredId, fallbackSku, defaultName, defaultUnit, 
   };
 }
 
+export const PACKAGE_TIER_PROFILES = {
+  Standard: {
+    code: 'Q1',
+    label: 'Q1 — Standard',
+    description: 'Economical materials and practical finishes',
+    materialSpec: '18mm MR/HDHMR Carcass, 0.8mm Matte Laminate, Kajaria Porcelain Tile, Black Granite Countertop',
+    furnitureSpec: 'Standard Hydraulic Hinges, Telescopic Drawer Channels, Powder-Coated Handles',
+    boardRate: { cost: 1650, sell: 2050, name: 'Action TESA HDHMR / MR Grade (18mm)', sku: 'HDH-TESA-18' },
+    finishRate: { cost: 900, sell: 1180, name: 'Standard 0.8mm Matte Laminate', sku: 'LAM-STD-01' },
+    floorRate: { cost: 78, sell: 105, name: 'Kajaria Porcelain Tile', sku: 'FLR-KAJ-02', labSqft: 52 },
+    counterRate: { cost: 210, sell: 280, name: 'Jet Black Granite Countertop (18mm)', sku: 'KIT-GRN-01' },
+    paintRate: { cost: 22, sell: 30, name: 'Tractor Emulsion + Acrylic Putty', sku: 'PNT-STD-01', labSqft: 16 },
+    ceilingRate: { cost: 78, sell: 102, name: 'Gyproc 12.5mm Standard False Ceiling', sku: 'CLG-GYP-01', labSqft: 44 },
+    hingeRate: { cost: 170, sell: 230, name: 'Ebco Standard Concealed Hinge', sku: 'HDW-STD-01' },
+    channelRate: { cost: 980, sell: 1320, name: 'Ebco Ball-Bearing Telescopic Channel Set', sku: 'HDW-STD-02' },
+    handleRate: { cost: 180, sell: 260, name: 'Matte Aluminium Profile Handle', sku: 'HDW-STD-03' },
+    boqRates: { wardrobeMat: 1080, wardrobeLab: 310, kitchenMat: 1320, kitchenLab: 360, carpentryMat: 890, carpentryLab: 240 },
+    labourDaily: { Carpenter: 950, 'Modular Installer': 1000, Electrician: 1050, Plumber: 1050, Painter: 850, 'Tile Installer': 950, 'Gypsum Installer': 950, Helper: 600 }
+  },
+  Premium: {
+    code: 'Q2',
+    label: 'Q2 — Premium',
+    description: 'Better-quality materials and enhanced finishes',
+    materialSpec: '18mm CenturyPly BWP 710, Merino Anti-Fingerprint Matte / Acrylic Laminate, Large-Format Tile/Wood, KalingaStone Quartz',
+    furnitureSpec: 'Hettich Sensys Soft-Close Hinges, Hafele Soft-Close Tandem Drawers, Brushed Bronze Handles',
+    boardRate: { cost: 2150, sell: 2550, name: 'CenturyPly BWP 710 (18mm)', sku: 'PLY-BWP-710' },
+    finishRate: { cost: 1380, sell: 1780, name: 'Merino Anti-Fingerprint Matte Laminate', sku: 'LAM-MER-01' },
+    floorRate: { cost: 145, sell: 195, name: 'Large-Format Vitrified / Engineered Wood Flooring', sku: 'FLR-PRM-01', labSqft: 72 },
+    counterRate: { cost: 380, sell: 490, name: 'KalingaStone Carrara Quartz', sku: 'KIT-QTZ-01' },
+    paintRate: { cost: 28, sell: 38, name: 'Asian Paints Royale Silk Emulsion', sku: 'PNT-ROY-01', labSqft: 20 },
+    ceilingRate: { cost: 92, sell: 124, name: 'Gyproc 12.5mm Acoustic Cove Ceiling', sku: 'CLG-GYP-01', labSqft: 52 },
+    hingeRate: { cost: 390, sell: 495, name: 'Hettich Sensys Soft-Close Hinge', sku: 'HDW-HET-01' },
+    channelRate: { cost: 2450, sell: 3100, name: 'Hafele Soft-Close Drawer Set', sku: 'HDW-HAF-02' },
+    handleRate: { cost: 420, sell: 580, name: 'Brushed Bronze Cabinet Handle', sku: 'HDW-BRS-03' },
+    boqRates: { wardrobeMat: 1480, wardrobeLab: 390, kitchenMat: 1850, kitchenLab: 450, carpentryMat: 1240, carpentryLab: 310 },
+    labourDaily: { Carpenter: 1180, 'Modular Installer': 1250, Electrician: 1200, Plumber: 1200, Painter: 980, 'Tile Installer': 1180, 'Gypsum Installer': 1150, Helper: 680 }
+  },
+  Luxury: {
+    code: 'Q3',
+    label: 'Q3 — Luxury',
+    description: 'High-end materials, premium finishes and advanced detailing',
+    materialSpec: '18mm Architectural BWP 710 + Birch Core, Decowood Natural Teak Veneer + PU Polish, Italian Botticino Marble, Statuario Quartz',
+    furnitureSpec: 'Blum Blumotion Concealed Hinges, Blum Legrabox Drawer Systems, Solid Brass Architectural Hardware',
+    boardRate: { cost: 2850, sell: 3450, name: 'CenturyPly Architect BWP 710 Marine Grade (18mm)', sku: 'PLY-LUX-710' },
+    finishRate: { cost: 2650, sell: 3350, name: 'Decowood Natural Teak Veneer + Italian PU', sku: 'VEN-TEAK-02' },
+    floorRate: { cost: 360, sell: 465, name: 'Italian Botticino Marble', sku: 'FLR-BOT-01', labSqft: 125 },
+    counterRate: { cost: 620, sell: 790, name: 'Imported Statuario Quartz Countertop', sku: 'KIT-LUX-QTZ' },
+    paintRate: { cost: 48, sell: 68, name: 'Asian Paints Royale Play Stucco & Limewash', sku: 'PNT-LUX-01', labSqft: 32 },
+    ceilingRate: { cost: 135, sell: 180, name: 'Sculptural Gypsum + Architectural Recessed Profile Ceiling', sku: 'CLG-LUX-01', labSqft: 68 },
+    hingeRate: { cost: 640, sell: 820, name: 'Blum Blumotion Concealed Soft-Close Hinge', sku: 'HDW-BLM-01' },
+    channelRate: { cost: 4200, sell: 5400, name: 'Blum Legrabox Pure Drawer System', sku: 'HDW-BLM-02' },
+    handleRate: { cost: 780, sell: 1050, name: 'Solid Knurled Brass Architectural Handle', sku: 'HDW-LUX-03' },
+    boqRates: { wardrobeMat: 2150, wardrobeLab: 520, kitchenMat: 2680, kitchenLab: 620, carpentryMat: 1780, carpentryLab: 430 },
+    labourDaily: { Carpenter: 1550, 'Modular Installer': 1650, Electrician: 1450, Plumber: 1450, Painter: 1250, 'Tile Installer': 1650, 'Gypsum Installer': 1480, Helper: 780 }
+  }
+};
+
+function resolveTierKey(packageTier) {
+  const s = String(packageTier || 'Standard').trim().toLowerCase();
+  if (s === 'q3' || s === 'luxury') return 'Luxury';
+  if (s === 'q2' || s === 'premium') return 'Premium';
+  return 'Standard';
+}
+
 export function calculateProjectQuantities({ project, rooms = [], components = [], designItems = [], materials = [], config = {}, packageTier = 'Standard' }) {
-  const pkgMap = config.packages || {
-    Economy: { multiplier: 0.82 },
-    Standard: { multiplier: 1.0 },
-    Premium: { multiplier: 1.32 },
-    Luxury: { multiplier: 1.68 }
-  };
-  const pkgMult = pkgMap[packageTier]?.multiplier ?? 1.0;
+  const tierKey = resolveTierKey(packageTier);
+  const profile = PACKAGE_TIER_PROFILES[tierKey];
   const gstPct = Number(config.defaultGstPct ?? 18);
 
   const effectiveRooms = rooms.length
@@ -77,18 +136,31 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
         wastagePct: Number(it.wastagePct ?? 5)
       }));
 
-  const ply = pickMat(materials, null, 'PLY-BWP-710', 'CenturyPly BWP 710 (18mm)', 'sheet', 2150, 2550);
+  const providedPlywood = materials.find((m) =>
+    m.category?.toLowerCase().includes('plywood') ||
+    m.sku?.toLowerCase().includes('ply') ||
+    m.name?.toLowerCase().includes('plywood')
+  );
+  const ply = pickMat(
+    materials,
+    providedPlywood?.id || null,
+    profile.boardRate.sku,
+    profile.boardRate.name,
+    'sheet',
+    profile.boardRate.cost,
+    profile.boardRate.sell
+  );
   const hdh = pickMat(materials, null, 'HDH-TESA-18', 'Action TESA HDHMR (18mm)', 'sheet', 1750, 2050);
-  const lam = pickMat(materials, null, 'LAM-MER-01', 'Merino Matte Laminate', 'sheet', 1150, 1450);
+  const lam = pickMat(materials, null, profile.finishRate.sku, profile.finishRate.name, 'sheet', profile.finishRate.cost, profile.finishRate.sell);
   const ven = pickMat(materials, null, 'VEN-TEAK-02', 'Decowood Natural Teak Veneer', 'sheet', 2400, 2950);
-  const quartz = pickMat(materials, null, 'KIT-QTZ-01', 'KalingaStone Carrara Quartz', 'sqft', 380, 490);
-  const tile = pickMat(materials, null, 'FLR-KAJ-02', 'Kajaria Porcelain Tile', 'sqft', 78, 105);
+  const quartz = pickMat(materials, null, profile.counterRate.sku, profile.counterRate.name, 'sqft', profile.counterRate.cost, profile.counterRate.sell);
+  const tile = pickMat(materials, null, profile.floorRate.sku, profile.floorRate.name, 'sqft', profile.floorRate.cost, profile.floorRate.sell);
   const marble = pickMat(materials, null, 'FLR-BOT-01', 'Italian Botticino Marble', 'sqft', 360, 440);
-  const paint = pickMat(materials, null, 'PNT-ROY-01', 'Asian Paints Royale Emulsion', 'sqft', 26, 36);
-  const ceiling = pickMat(materials, null, 'CLG-GYP-01', 'Gyproc 12.5mm False Ceiling', 'sqft', 88, 118);
-  const hinge = pickMat(materials, null, 'HDW-HET-01', 'Hettich Sensys Soft-Close Hinge', 'pair', 390, 495);
-  const channel = pickMat(materials, null, 'HDW-HAF-02', 'Hafele Soft-Close Drawer Set', 'set', 2450, 3100);
-  const handle = pickMat(materials, null, 'HDW-BRS-03', 'Brushed Bronze Cabinet Handle', 'piece', 420, 580);
+  const paint = pickMat(materials, null, profile.paintRate.sku, profile.paintRate.name, 'sqft', profile.paintRate.cost, profile.paintRate.sell);
+  const ceiling = pickMat(materials, null, profile.ceilingRate.sku, profile.ceilingRate.name, 'sqft', profile.ceilingRate.cost, profile.ceilingRate.sell);
+  const hinge = pickMat(materials, null, profile.hingeRate.sku, profile.hingeRate.name, 'pair', profile.hingeRate.cost, profile.hingeRate.sell);
+  const channel = pickMat(materials, null, profile.channelRate.sku, profile.channelRate.name, 'set', profile.channelRate.cost, profile.channelRate.sell);
+  const handle = pickMat(materials, null, profile.handleRate.sku, profile.handleRate.name, 'piece', profile.handleRate.cost, profile.handleRate.sell);
   const cob = pickMat(materials, null, 'LGT-PHL-01', 'Philips 12W Architectural COB', 'unit', 640, 850);
   const strip = pickMat(materials, null, 'LGT-PRF-02', 'Recessed 24V Linear LED Strip', 'meter', 310, 420);
   const elec = pickMat(materials, null, 'ELE-LEG-01', 'Legrand Arteor Modular Switch Point', 'point', 580, 780);
@@ -97,6 +169,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
   const boqRows = [];
   const scheduleRows = [];
   const warnings = [];
+  const remainingStockByMaterial = new Map();
   const tradeDays = { Carpenter: 0, 'Modular Installer': 0, Electrician: 0, Plumber: 0, Painter: 0, 'Tile Installer': 0, 'Gypsum Installer': 0, Helper: 0 };
 
   if (!rooms.length) {
@@ -110,12 +183,16 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
     const wastageQty = round2(base * (wPct / 100));
     const finalQty = round2(base + wastageQty);
     const costRate = round2(mat.costPrice);
-    const sellingRate = round2(mat.unitPrice * pkgMult);
+    const sellingRate = round2(mat.unitPrice);
     if (sellingRate <= 0) {
       warnings.push(`Material "${mat.name}" has zero/missing rate in catalogue.`);
     }
-    const totalCost = round2(finalQty * sellingRate);
-    const requiredBuyQty = round2(Math.max(0, finalQty - mat.stockQty));
+    const availableStock = remainingStockByMaterial.has(mat.id)
+      ? remainingStockByMaterial.get(mat.id)
+      : Math.max(0, Number(mat.stockQty || 0));
+    const requiredBuyQty = round2(Math.max(0, finalQty - availableStock));
+    remainingStockByMaterial.set(mat.id, Math.max(0, availableStock - finalQty));
+    const totalCost = round2(finalQty * costRate);
     bomRows.push({
       roomName,
       componentName,
@@ -131,6 +208,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
       wastagePct: wPct,
       wastageQty,
       finalQty,
+      availableStock: round2(availableStock),
       unit: mat.unit,
       costRate,
       sellingRate,
@@ -138,7 +216,6 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
       formula: formula || `Base(${base}) × (1 + ${wPct}% wastage) = ${finalQty} ${mat.unit}`,
       sourceReference: sourceReference || `${roomName} · ${componentName}`,
       supplierName: mat.supplierName,
-      availableStock: mat.stockQty,
       requiredBuyQty
     });
   };
@@ -185,10 +262,10 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
     const ceilingArea = round2(floorArea * 0.92);
 
     // Flooring breakdown
-    const isMarble = packageTier === 'Luxury' || (r.flooringType || '').toLowerCase().includes('marble');
+    const isMarble = tierKey === 'Luxury' || (r.flooringType || '').toLowerCase().includes('marble');
     const floorMat = isMarble ? marble : tile;
     addBom(r.name, 'Flooring & Skirting', floorMat, floorArea + perimeter * 0.35, 8);
-    addBoq(r.name, 'Flooring', `${floorMat.name} laying with 4" skirting & epoxy grout`, `${L}ft x ${W}ft (${floorArea} sqft)`, floorArea, 'sqft', floorMat.unitPrice * pkgMult, isMarble ? 110 : 55, 10, 8);
+    addBoq(r.name, 'Flooring', `${floorMat.name} laying with 4" skirting & epoxy grout`, `${L}ft x ${W}ft (${floorArea} sqft)`, floorArea, 'sqft', floorMat.unitPrice, profile.floorRate.labSqft, 10, 8);
     tradeDays['Tile Installer'] += round2(floorArea / 90);
     tradeDays.Helper += round2(floorArea / 180);
 
@@ -198,19 +275,19 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
     addBom(r.name, 'Ceiling Cove Lighting', strip, Math.round(perimeter * 0.65), 5);
     const cobCount = Math.max(4, Math.ceil(floorArea / 36));
     addBom(r.name, 'Architectural COB Lights', cob, cobCount, 0);
-    addBoq(r.name, 'Ceiling', `Gyproc 12.5mm false ceiling, GI channel grid & jointing compound`, `${ceilingArea} sqft + ${cobCount} COBs`, ceilingArea, 'sqft', ceiling.unitPrice * pkgMult, 48, 6, 4);
+    addBoq(r.name, 'Ceiling', `${ceiling.name}, GI channel grid & jointing compound`, `${ceilingArea} sqft + ${cobCount} COBs`, ceilingArea, 'sqft', ceiling.unitPrice, profile.ceilingRate.labSqft, 6, 4);
     tradeDays['Gypsum Installer'] += round2(ceilingArea / 110);
 
     // Painting (Wall + Ceiling Primer, Putty & 2 Coats)
     const totalPaintArea = round2(netWallArea + ceilingArea);
     addBom(r.name, 'Wall & Ceiling Painting', paint, totalPaintArea, 6);
-    addBoq(r.name, 'Painting', `2-coat acrylic putty, primer & Royale silk emulsion`, `Walls ${netWallArea} + Ceiling ${ceilingArea} sqft`, totalPaintArea, 'sqft', paint.unitPrice * pkgMult, 18, 2, 2);
+    addBoq(r.name, 'Painting', `2-coat acrylic putty, primer & ${paint.name}`, `Walls ${netWallArea} + Ceiling ${ceilingArea} sqft`, totalPaintArea, 'sqft', paint.unitPrice, profile.paintRate.labSqft, 2, 2);
     tradeDays.Painter += round2(totalPaintArea / 180);
 
     // Electrical Points & Conduits
     const elecPoints = Math.max(6, Math.round(floorArea / 22));
     addBom(r.name, 'Electrical & Switches', elec, elecPoints, 0);
-    addBoq(r.name, 'Electrical', `Concealed PVC conduits, copper wiring & modular switch points`, `${elecPoints} power/light points`, elecPoints, 'point', elec.unitPrice * pkgMult, 420, 25, 15);
+    addBoq(r.name, 'Electrical', `Concealed PVC conduits, copper wiring & modular switch points`, `${elecPoints} power/light points`, elecPoints, 'point', elec.unitPrice, 420, 25, 15);
     tradeDays.Electrician += round2(elecPoints / 12);
   }
 
@@ -252,7 +329,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
       addBom(roomName, comp.name, channel, drawerSets, 0);
       addBom(roomName, comp.name, handle, handlesCount, 0);
 
-      addBoq(roomName, 'Modular furniture', `${comp.name} (${L}ft × ${W}ft × ${H}ft) BWP carcass, shutters & soft-close hardware`, `${shutters.toFixed(1)} sqft elevation`, round2(shutters), 'sqft', 1350 * pkgMult, 360, 45, 35);
+      addBoq(roomName, 'Modular furniture', `${comp.name} (${L}ft × ${W}ft × ${H}ft) ${ply.name} carcass, ${finishSurface.name} & ${hinge.name}`, `${shutters.toFixed(1)} sqft elevation`, round2(shutters), 'sqft', profile.boqRates.wardrobeMat, profile.boqRates.wardrobeLab, 45, 35);
       tradeDays.Carpenter += round2(shutters / 18);
       tradeDays['Modular Installer'] += round2(shutters / 24);
     } else if (type.includes('kitchen')) {
@@ -268,7 +345,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
       addBom(roomName, comp.name, hinge, Math.max(6, Math.ceil(L * 1.5)), 0);
       addBom(roomName, comp.name, strip, round2(L * 0.3048), 5);
 
-      addBoq(roomName, 'Kitchen installation', `${comp.name} (${L}ft run) BWP modular kitchen, quartz counter & Hafele drawers`, `${round2(baseCabinetSqft + wallCabinetSqft)} sqft + quartz`, round2(baseCabinetSqft + wallCabinetSqft), 'sqft', 1650 * pkgMult, 420, 60, 40);
+      addBoq(roomName, 'Kitchen installation', `${comp.name} (${L}ft run) ${ply.name} modular kitchen, ${quartz.name} & ${channel.name}`, `${round2(baseCabinetSqft + wallCabinetSqft)} sqft + counter`, round2(baseCabinetSqft + wallCabinetSqft), 'sqft', profile.boqRates.kitchenMat, profile.boqRates.kitchenLab, 60, 40);
       tradeDays['Modular Installer'] += round2(surfaceSqft / 20);
       tradeDays.Plumber += 1.5;
     } else if (!['door', 'window', 'light', 'electrical', 'plumbing', 'plant'].includes(type)) {
@@ -280,7 +357,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
       } else {
         addBom(roomName, comp.name, matToUse, Math.ceil((sqft * 1.06) / 32), 6);
       }
-      addBoq(roomName, 'Carpentry', `${comp.name} (${L}ft × ${W}ft × ${H}ft) bespoke fabrication & installation`, `${comp.finishName || 'Matte'} finish`, sqft, 'sqft', 1100 * pkgMult, 280, 30, 25);
+      addBoq(roomName, 'Carpentry', `${comp.name} (${L}ft × ${W}ft × ${H}ft) bespoke fabrication & installation`, `${comp.finishName || finishSurface.name}`, sqft, 'sqft', profile.boqRates.carpentryMat, profile.boqRates.carpentryLab, 30, 25);
       tradeDays.Carpenter += round2(sqft / 22);
     }
 
@@ -300,7 +377,7 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
     .filter(([, days]) => days > 0)
     .map(([trade, days]) => {
       const plannedDays = Math.max(1, Math.ceil(days));
-      const dailyRate = trade === 'Helper' ? 650 : trade === 'Painter' ? 900 : 1150;
+      const dailyRate = profile.labourDaily[trade] ?? 1050;
       return {
         trade,
         plannedDays,
@@ -311,6 +388,14 @@ export function calculateProjectQuantities({ project, rooms = [], components = [
     });
 
   return {
+    packageProfile: {
+      code: profile.code,
+      label: profile.label,
+      tier: tierKey,
+      description: profile.description,
+      materialSpec: profile.materialSpec,
+      furnitureSpec: profile.furnitureSpec
+    },
     bomRows,
     boqRows,
     scheduleRows,
