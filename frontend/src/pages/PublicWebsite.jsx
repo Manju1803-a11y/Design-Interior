@@ -255,7 +255,7 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
     <div style={{ minHeight: '100vh', background: 'var(--ivory)', color: 'var(--charcoal)' }}>
       {/* Sticky Official DEZINE STREET Navigation */}
       <header className="public-nav">
-        <div className="public-container" style={{ minHeight: 74, paddingTop: 10, paddingBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+        <div className="public-container ds-nav-inner" style={{ minHeight: 74, paddingTop: 10, paddingBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <div style={{ cursor: 'pointer', minWidth: 0 }} onClick={() => go('home', '/')}>
             <DezineLogo size={40} dark showTagline />
           </div>
@@ -263,9 +263,9 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
           <nav className="public-nav-links">
             {[
               { id: 'home', label: 'Home', path: '/' },
-              { id: 'about', label: 'About', path: '/about' },
-              { id: 'gallery', label: 'Spaces', path: '/gallery' },
-              { id: 'packages', label: 'Journal', path: '/packages' },
+              { id: 'gallery', label: 'Our work', path: '/gallery' },
+              { id: 'packages', label: 'Packages', path: '/packages' },
+              { id: 'about', label: 'Our process', path: '/about' },
               { id: 'contact', label: 'Contact', path: '/contact' }
             ].map((item) => (
               <button
@@ -277,9 +277,9 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
                   cursor: 'pointer',
                   fontSize: 13.5,
                   fontWeight: section === item.id ? 700 : 500,
-                  color: section === item.id ? '#87A96B' : '#FAF8F5',
+                  color: section === item.id ? '#8A5A43' : '#3D342D',
                   padding: '6px 0',
-                  borderBottom: section === item.id ? '2px solid #87A96B' : '2px solid transparent'
+                  borderBottom: section === item.id ? '2px solid #B77658' : '2px solid transparent'
                 }}
               >
                 {item.label}
@@ -288,14 +288,11 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
           </nav>
 
           <div className="public-nav-actions">
-            <button className="btn btn-outline-light btn-sm" onClick={() => go('auth-landing', '/auth')}>
-              Portal Gateway
+            <button className="ds-nav-login" onClick={() => go('auth-landing', '/auth')}>
+              Sign in
             </button>
-            <button className="btn btn-sm text-white" style={{ background: '#87A96B', borderColor: '#87A96B' }} onClick={() => openPortalAuth('customer', 'login')}>
-              Customer Login
-            </button>
-            <button className="btn btn-sm text-white" style={{ background: '#5A3E2B', borderColor: '#87A96B' }} onClick={() => openPortalAuth('admin')}>
-              Studio Console
+            <button className="btn ds-quote-button btn-sm" onClick={() => go('contact', '/contact')}>
+              Get a free quote
             </button>
           </div>
 
@@ -308,10 +305,10 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
           <div style={{ padding: '12px 16px 18px', borderTop: '1px solid var(--border)', background: 'var(--white)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
               { id: 'home', label: 'Home', path: '/' },
-              { id: 'gallery', label: 'Portfolio', path: '/gallery' },
+              { id: 'gallery', label: 'Our work', path: '/gallery' },
               { id: 'packages', label: 'Packages', path: '/packages' },
-              { id: 'about', label: 'Craft & Process', path: '/about' },
-              { id: 'contact', label: 'Consultation', path: '/contact' }
+              { id: 'about', label: 'Our process', path: '/about' },
+              { id: 'contact', label: 'Get a free quote', path: '/contact' }
             ].map((item) => (
               <button key={item.id} className="btn btn-secondary btn-sm" style={{ justifyContent: 'flex-start' }} onClick={() => go(item.id, item.path)}>
                 {item.label}
@@ -405,108 +402,67 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
       {/* HOME LANDING PAGE */}
       {section === 'home' && (
         <div className="ds-fade-in">
-          {/* Editorial Organic Arch Hero ("Spaces that feel alive.") */}
-          <section
-            style={{
-              position: 'relative',
-              minHeight: 620,
-              display: 'flex',
-              alignItems: 'center',
-              background: '#EFE8DF',
-              overflow: 'hidden'
-            }}
-          >
+          <section className="ds-home-hero">
             <img
-              src="/images/spaces-alive-hero.jpg"
-              alt="Spaces that feel alive — organic sage & walnut interior"
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center right' }}
+              src="/images/hero-living.jpg"
+              alt="Warm modern living room with natural wood and soft neutral finishes"
+              fetchpriority="high"
             />
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'linear-gradient(90deg, rgba(244,239,232,0.95) 0%, rgba(244,239,232,0.82) 38%, rgba(90,62,43,0.12) 100%)'
-              }}
-            />
-            <div className="container py-5" style={{ position: 'relative', zIndex: 2 }}>
-              <div className="row align-items-center">
-                <div className="col-lg-6 col-md-8">
-                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', color: '#5A3E2B', textTransform: 'uppercase', marginBottom: 18 }}>
-                    NATURE &nbsp;/&nbsp; INTERIORS &nbsp;/&nbsp; BALANCE
-                  </div>
-                  <h1 className="serif-title" style={{ fontSize: 'clamp(46px, 6vw, 76px)', lineHeight: 0.98, color: '#2D1F15', marginBottom: 20 }}>
-                    Spaces<br />
-                    that feel<br />
-                    <em style={{ fontStyle: 'italic', color: '#5A3E2B' }}>alive.</em>
-                  </h1>
-                  <p style={{ fontSize: 16, lineHeight: 1.65, color: '#5A3E2B', maxWidth: 380, marginBottom: 28 }}>
-                    Curated interiors inspired by nature, designed for a calmer, more intentional way of living.
-                  </p>
-                  <div className="d-flex align-items-center gap-3 mb-5">
-                    <button
-                      type="button"
-                      onClick={() => go('gallery', '/gallery')}
-                      className="btn rounded-circle d-inline-flex align-items-center justify-content-center"
-                      style={{ width: 46, height: 46, border: '1.5px solid #5A3E2B', color: '#5A3E2B', background: 'rgba(255,255,255,0.65)' }}
-                      aria-label="Explore spaces"
-                    >
-                      <ArrowRight size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => go('gallery', '/gallery')}
-                      className="btn btn-link text-decoration-none p-0"
-                      style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.18em', color: '#5A3E2B' }}
-                    >
-                      EXPLORE
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openPortalAuth('customer', 'login')}
-                      className="btn btn-sm ms-3 text-white px-3 py-2 rounded-pill"
-                      style={{ background: '#87A96B', borderColor: '#87A96B', fontWeight: 600 }}
-                    >
-                      Client Portal
-                    </button>
-                  </div>
-                  <div className="d-flex align-items-center gap-3" style={{ fontSize: 11.5, fontWeight: 600, color: '#786557', letterSpacing: '0.1em' }}>
-                    <span style={{ color: '#2D1F15' }}>01</span>
-                    <span style={{ width: 34, height: 1.5, background: '#87A96B', display: 'inline-block' }} />
-                    <span>02</span>
-                    <span>03</span>
-                  </div>
+            <div className="ds-home-hero-shade" />
+            <div className="ds-home-hero-content">
+              <div className="ds-home-hero-copy">
+                <span className="ds-eyebrow">Thoughtful interiors · Made for living</span>
+                <h1 className="serif-title">
+                  A home that feels <em>beautifully</em> yours.
+                </h1>
+                <p>
+                  From the first sketch to the final finish, we make considered home interiors simple, personal and transparent.
+                </p>
+                <div className="ds-home-hero-actions">
+                  <button className="btn ds-quote-button" onClick={() => go('contact', '/contact')}>
+                    Get your free quote <ArrowRight size={16} />
+                  </button>
+                  <button className="ds-text-link" onClick={() => go('gallery', '/gallery')}>
+                    Explore our homes <ArrowRight size={15} />
+                  </button>
                 </div>
+                <div className="ds-home-proof">
+                  <span><CheckCircle2 size={15} /> Made for your budget</span>
+                  <span><CheckCircle2 size={15} /> One team, start to finish</span>
+                </div>
+              </div>
+              <div className="ds-hero-caption">
+                <span>01 / 04</span>
+                <span>Warm minimalism · Bengaluru</span>
               </div>
             </div>
           </section>
-          {/* Split Consultation Section with Bootstrap Grid */}
-          <section className="living-consultation" style={{ position: 'relative', minHeight: 560, display: 'flex', alignItems: 'center', overflow: 'hidden', background: '#F7F5F1' }}>
+          <section className="living-consultation ds-quote-section">
             <img
+              className="ds-quote-background"
               src="/images/hero-living.jpg"
               alt="DEZINE STREET Luxury Contemporary Living Room"
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
             />
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(250,248,245,0.96) 0%, rgba(250,248,245,0.88) 46%, rgba(63,43,29,0.42) 100%)' }} />
+            <div className="ds-quote-shade" />
 
             <div className="container py-5" style={{ position: 'relative', zIndex: 2 }}>
               <div className="row align-items-center g-4">
                 <div className="col-lg-7">
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 11.5, fontWeight: 800, letterSpacing: '0.12em', color: '#5A3E2B', textTransform: 'uppercase', marginBottom: 14 }}>
-                    <span>INTERIOR DESIGNERS IN BANGALORE</span>
-                    <span style={{ width: 46, height: 2, background: '#87A96B', display: 'inline-block' }} />
+                  <div className="ds-eyebrow ds-quote-eyebrow">
+                    <span>YOUR NEXT HOME CHAPTER STARTS HERE</span>
                   </div>
 
-                  <h2 className="serif-title" style={{ fontSize: 'clamp(36px, 4.8vw, 56px)', lineHeight: 1.08, color: '#2D1F15', marginBottom: 16 }}>
-                    Designing Spaces <br />
-                    That Feel Like <span style={{ color: '#87A96B' }}>Home</span>
+                  <h2 className="serif-title ds-quote-title">
+                    Tell us about your home.
                   </h2>
 
-                  <p style={{ fontSize: 16, color: '#5A3E2B', lineHeight: 1.65, maxWidth: 540, marginBottom: 22 }}>
-                    Premium interior design solutions for Homes, Villas, Offices and Commercial Spaces — crafted with 3D precision and turnkey accountability by <strong>DEZINE STREET</strong>.
+                  <p className="ds-quote-description">
+                    Get a thoughtful first conversation, a clear estimate and a design team that stays with you from planning to handover.
                   </p>
 
                   <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 26, fontSize: 13.5, fontWeight: 600, color: '#2D1F15' }}>
-                    {['Functional Designs', 'Natural Sage & Walnut Aesthetics', 'End-to-End Execution'].map((pt) => (
+                    {['Personalised design', 'Clear scope & pricing', 'Guided execution'].map((pt) => (
                       <span key={pt} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <CheckCircle2 size={15} color="#87A96B" /> {pt}
                       </span>
@@ -514,8 +470,8 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
                   </div>
 
                   <div className="d-flex gap-3 flex-wrap">
-                    <button className="btn text-white px-4 py-2" style={{ background: '#5A3E2B', borderColor: '#5A3E2B' }} onClick={() => go('contact', '/contact')}>
-                      Get a Free Consultation <ArrowRight size={15} />
+                    <button className="btn ds-quote-button px-4 py-2" onClick={() => go('about', '/about')}>
+                      How it works <ArrowRight size={15} />
                     </button>
                     <button
                       className="btn btn-outline-dark px-4 py-2"
@@ -529,13 +485,13 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
 
                 {/* Floating Right Lead Capture Card */}
                 <div className="col-lg-5">
-                  <div className="card shadow-lg border-0 p-4" style={{ background: '#FFFFFF', borderRadius: 18, borderTop: '4px solid #87A96B' }}>
+                  <div className="card ds-quote-card shadow-lg border-0 p-4">
                     <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.12em', color: '#87A96B', textTransform: 'uppercase', marginBottom: 4 }}>
-                      LET'S GET STARTED
+                      COMPLIMENTARY DESIGN CONSULTATION
                     </div>
-                    <h2 className="serif-title" style={{ fontSize: 28, color: '#2D1F15', marginBottom: 4 }}>Plan Your Dream Space</h2>
+                    <h2 className="serif-title" style={{ fontSize: 28, color: '#2D1F15', marginBottom: 4 }}>Get a free quote</h2>
                     <p style={{ fontSize: 13, color: 'var(--text-subtle)', marginBottom: 16 }}>
-                      Share your details and our DEZINE STREET team will get in touch.
+                      Share a few details. We’ll take it from here.
                     </p>
 
                     {heroSubmitted && (
@@ -549,7 +505,7 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
                         <input className="form-input" required placeholder="Your Name" value={heroForm.name} onChange={(e) => setHeroForm({ ...heroForm, name: e.target.value })} />
                       </div>
                       <div className="form-group">
-                        <input className="form-input" required placeholder="Phone Number (+91)" value={heroForm.phone} onChange={(e) => setHeroForm({ ...heroForm, phone: e.target.value })} />
+                        <input className="form-input" required type="tel" placeholder="Phone Number (+91)" value={heroForm.phone} onChange={(e) => setHeroForm({ ...heroForm, phone: e.target.value })} />
                       </div>
                       <div className="form-group">
                         <input type="email" className="form-input" placeholder="Email Address" value={heroForm.email} onChange={(e) => setHeroForm({ ...heroForm, email: e.target.value })} />
@@ -562,8 +518,8 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
                           <option>Commercial & Office Interiors</option>
                         </select>
                       </div>
-                      <button type="submit" className="btn btn-primary" style={{ width: '100%', height: 44, justifyContent: 'center', background: '#111111' }}>
-                        Request a Consultation →
+                      <button type="submit" className="btn ds-quote-button" style={{ width: '100%', height: 48, justifyContent: 'center' }}>
+                        Request my free quote <ArrowRight size={16} />
                       </button>
                     </form>
                     <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-subtle)', marginTop: 12 }}>
@@ -576,7 +532,7 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
           </section>
 
           {/* Luxury Trust Strip Banner */}
-          <section style={{ background: '#0F1F16', color: '#FFFFFF', padding: '22px 0', borderBottom: '2px solid rgba(167, 244, 50, 0.3)' }}>
+          <section className="ds-trust-strip">
             <div className="public-container">
               <div className="grid-12" style={{ alignItems: 'center' }}>
                 {[
@@ -588,8 +544,8 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
                   const Icon = b.icon;
                   return (
                     <div key={b.title} className="col-3" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(167, 244, 50, 0.12)', border: '1px solid rgba(167, 244, 50, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <Icon size={18} color="#A7F432" />
+                      <div className="ds-trust-icon">
+                        <Icon size={18} />
                       </div>
                       <div>
                         <div style={{ fontWeight: 700, fontSize: 14 }}>{b.title}</div>
@@ -652,33 +608,58 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
             <div className="public-container">
               <div style={{ textAlign: 'center', maxWidth: 640, margin: '0 auto 36px' }}>
                 <div className="ds-accent-bar" style={{ margin: '0 auto 12px' }} />
+                <h2 className="serif-title" style={{ fontSize: 36, marginBottom: 10 }}>Designed around the way you live</h2>
                 <p style={{ fontSize: 16, color: 'var(--text-muted)' }}>
-                  Thoughtfully designed spaces that bring together functionality, comfort and timeless aesthetics.
+                From a complete home makeover to the details that make a room yours, find the right place to begin.
                 </p>
               </div>
 
-              <div className="grid-12">
-                <div className="col-6 card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
-                  <img src="/images/hero-living.jpg" alt="Residential Interiors" loading="lazy" style={{ width: '100%', height: 280, objectFit: 'cover', display: 'block' }} />
+              <div className="grid-12 ds-services-grid">
+              <div className="col-3 card ds-service-card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
+                <img src="/images/hero-living.jpg" alt="Complete home interior design" loading="lazy" style={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }} />
                   <div style={{ padding: 28 }}>
-                    <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>HOME INTERIOR DESIGN</div>
-                    <h3 className="serif-title" style={{ fontSize: 28, marginBottom: 8 }}>Residential Interiors</h3>
+                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>MADE FOR YOUR EVERYDAY</div>
+                  <h3 className="serif-title" style={{ fontSize: 25, marginBottom: 8 }}>Full home interiors</h3>
                     <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 16 }}>
-                      Transform your apartment or villa into a refined, comfortable and functional sanctuary tailored to your family.
+                    A cohesive home, thoughtfully planned room by room around your family and routines.
                     </p>
-                    <button className="btn btn-gradient btn-sm" onClick={() => go('gallery', '/gallery')}>Explore Residential →</button>
+                  <button className="ds-text-link" onClick={() => go('gallery', '/gallery')}>Explore homes <ArrowRight size={14} /></button>
                   </div>
                 </div>
 
-                <div className="col-6 card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
-                  <img src="/images/commercial-studio.jpg" alt="Commercial Interiors" loading="lazy" style={{ width: '100%', height: 280, objectFit: 'cover', display: 'block' }} />
+              <div className="col-3 card ds-service-card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
+                <img src="/images/modular-kitchen.jpg" alt="Custom modular kitchen" loading="lazy" style={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }} />
                   <div style={{ padding: 28 }}>
-                    <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>BUSINESS INTERIOR DESIGN</div>
-                    <h3 className="serif-title" style={{ fontSize: 28, marginBottom: 8 }}>Commercial Interiors</h3>
+                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>THE HEART OF YOUR HOME</div>
+                  <h3 className="serif-title" style={{ fontSize: 25, marginBottom: 8 }}>Modular kitchens</h3>
                     <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 16 }}>
-                      Create impressive executive offices, reception lounges and acoustic workspaces that elevate your brand identity.
+                    Smart layouts, considered storage and finishes made for everyday cooking.
                     </p>
-                    <button className="btn btn-primary btn-sm" style={{ background: '#111111' }} onClick={() => go('gallery', '/gallery')}>Explore Commercial →</button>
+                  <button className="ds-text-link" onClick={() => go('gallery', '/gallery')}>Explore kitchens <ArrowRight size={14} /></button>
+                </div>
+              </div>
+
+              <div className="col-3 card ds-service-card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
+                <img src="/images/luxury-bedroom.jpg" alt="Custom wardrobe and bedroom interiors" loading="lazy" style={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }} />
+                <div style={{ padding: 28 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>A PLACE TO UNWIND</div>
+                  <h3 className="serif-title" style={{ fontSize: 25, marginBottom: 8 }}>Bedrooms & storage</h3>
+                  <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 16 }}>
+                    Calm bedrooms and clever wardrobes, tailored to your space and style.
+                  </p>
+                  <button className="ds-text-link" onClick={() => go('gallery', '/gallery')}>Explore bedrooms <ArrowRight size={14} /></button>
+                </div>
+              </div>
+
+              <div className="col-3 card ds-service-card ds-card-hover ds-img-zoom" style={{ padding: 0, overflow: 'hidden', borderRadius: 18 }}>
+                <img src="/images/villa-interior.jpg" alt="Bespoke villa interior design" loading="lazy" style={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }} />
+                <div style={{ padding: 28 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', color: '#9B7847', marginBottom: 6 }}>ROOM TO MAKE IT YOURS</div>
+                  <h3 className="serif-title" style={{ fontSize: 25, marginBottom: 8 }}>Villas & spaces</h3>
+                  <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 16 }}>
+                    One considered design language, from generous living spaces to thoughtful details.
+                  </p>
+                  <button className="ds-text-link" onClick={() => go('gallery', '/gallery')}>Explore projects <ArrowRight size={14} /></button>
                   </div>
                 </div>
               </div>
@@ -811,14 +792,14 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
               ))}
             </div>
 
-            <div className="card" style={{ background: '#3F2B1D', color: '#FFFFFF', padding: 36, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20, border: '1px solid rgba(135,169,107,0.35)' }}>
+            <div className="card ds-final-cta" style={{ padding: 36, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
               <div>
-                <h3 className="serif-title" style={{ fontSize: 28, marginBottom: 6 }}>Ready to Access Your DEZINE STREET Workspace?</h3>
-                <p style={{ fontSize: 14, color: '#E5DFD7' }}>Sign in as a Client Homeowner or Launch the Studio Command Center.</p>
+                <h3 className="serif-title" style={{ fontSize: 30, marginBottom: 6 }}>Let’s make room for what matters.</h3>
+                <p style={{ fontSize: 14 }}>Tell us what you’re imagining. We’ll help you take the first step.</p>
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button className="btn text-white px-4 py-2" style={{ background: '#87A96B', borderColor: '#87A96B', fontWeight: 600 }} onClick={() => openPortalAuth('customer', 'login')}>Customer Login</button>
-                <button className="btn btn-outline-light px-4 py-2" onClick={() => openPortalAuth('admin')}>Admin / Studio Console</button>
+                <button className="btn ds-quote-button px-4 py-2" onClick={() => go('contact', '/contact')}>Get a free quote <ArrowRight size={15} /></button>
+                <button className="btn ds-outline-button px-4 py-2" onClick={() => go('gallery', '/gallery')}>View our work</button>
               </div>
             </div>
           </section>
@@ -964,15 +945,15 @@ export default function PublicWebsite({ API, onAuthSuccess, initialPath = '/', o
       )}
 
       {/* Official DEZINE STREET Footer */}
-      <footer style={{ background: '#0F1F16', color: '#EAF3E7', padding: '40px 0', marginTop: 40, borderTop: '1px solid rgba(167, 244, 50, 0.25)' }}>
+      <footer className="ds-public-footer" style={{ padding: '40px 0', marginTop: 40 }}>
         <div className="public-container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 18 }}>
           <DezineLogo size={38} dark showTagline />
-          <div style={{ fontSize: 12.5, color: '#B5B2DC' }}>
+          <div style={{ fontSize: 12.5 }}>
             Architecture · Interior Design · 3D Visualization · Modular Interiors · Turnkey Execution
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn btn-sm" style={{ background: '#322F52', color: '#FFFFFF' }} onClick={() => openPortalAuth('customer', 'login')}>Customer Login</button>
-            <button className="btn btn-sm" style={{ background: '#322F52', color: '#F5869E' }} onClick={() => openPortalAuth('admin')}>Admin Login</button>
+            <button className="btn btn-sm ds-footer-link" onClick={() => openPortalAuth('customer', 'login')}>Client login</button>
+            <button className="btn btn-sm ds-footer-link" onClick={() => openPortalAuth('admin')}>Studio login</button>
           </div>
         </div>
       </footer>

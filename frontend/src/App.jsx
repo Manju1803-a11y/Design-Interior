@@ -40,7 +40,7 @@ import {
   SettingsPage
 } from './pages/OperationsPages';
 
-const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:4000' : '');
+const API = import.meta.env.VITE_API_URL ?? '';
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('token') || '');
