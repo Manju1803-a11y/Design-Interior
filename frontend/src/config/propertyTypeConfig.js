@@ -66,6 +66,76 @@ export function getPropertyCategory(propertyType) {
   return PROPERTY_TYPES.find(([type]) => type === propertyType)?.[1] || 'RESIDENTIAL';
 }
 
+export function normalizeRoomCount(value) {
+  const count = Number(value);
+  return Number.isFinite(count) ? Math.min(20, Math.max(0, Math.floor(count))) : 0;
+}
+
+const makeRoom = (name, optional = false, additions = {}) => ({
+  name,
+  roomType: name,
+  lengthFt: 12,
+  widthFt: 10,
+  heightFt: 10,
+  quantity: 1,
+  optional,
+  specialRequirements: '',
+  ...additions
+});
+
+export function buildRequirementRooms(propertyType, bedroomCount, bathroomCount, currentRooms = []) {
+  const presets = ROOM_PRESETS[propertyType] || ['Living Room', 'Dining Room', 'Kitchen'];
+  const existingRooms = Array.isArray(currentRooms) ? currentRooms : [];
+  const roomNameKey = (room) => String(room?.name || '').trim().toLowerCase();
+  const isBedroom = (name) => /bed(room|rooms)/i.test(name);
+  const isBathroom = (name) => /(bath(room|rooms)|toilets?)/i.test(name);
+  const isResidential = getPropertyCategory(propertyType) === 'RESIDENTIAL';
+  const roomPresets = isResidential ? presets.filter((name) => !isBedroom(name) && !isBathroom(name)) : presets;
+  const usedNames = new Set(roomPresets.map((name) => name.toLowerCase()));
+  const rooms = roomPresets.map((name) => {
+    const existing = existingRooms.find((room) => !room.generatedRoomKind && roomNameKey(room) === name.toLowerCase());
+    const optional = /balcony|utility|terrace|foyer|study|theatre|staircase|storage/i.test(name);
+    return existing || makeRoom(name, optional);
+  });
+
+  if (isResidential) {
+    const generated = [
+      ...Array.from({ length: normalizeRoomCount(bedroomCount) }, (_, index) => ({
+        kind: 'bedroom',
+        index,
+        name: index === 0 ? 'Master Bedroom' : `Bedroom ${index + 1}`,
+        roomType: 'Bedroom'
+      })),
+      ...Array.from({ length: normalizeRoomCount(bathroomCount) }, (_, index) => ({
+        kind: 'bathroom',
+        index,
+        name: index === 0 ? 'Master Bathroom' : index === 1 ? 'Common Bathroom' : `Bathroom ${index + 1}`,
+        roomType: 'Bathroom'
+      }))
+    ];
+
+    for (const entry of generated) {
+      usedNames.add(entry.name.toLowerCase());
+      const existing = existingRooms.find((room) => (
+        room.generatedRoomKind === entry.kind && room.generatedRoomIndex === entry.index
+      )) || existingRooms.find((room) => !room.generatedRoomKind && roomNameKey(room) === entry.name.toLowerCase());
+      rooms.push(existing
+        ? { ...existing, generatedRoomKind: entry.kind, generatedRoomIndex: entry.index, roomType: entry.roomType }
+        : makeRoom(entry.name, false, { generatedRoomKind: entry.kind, generatedRoomIndex: entry.index, roomType: entry.roomType }));
+    }
+  }
+
+  for (const room of existingRooms) {
+    const nameKey = roomNameKey(room);
+    if (room.custom && !room.generatedRoomKind && nameKey && !usedNames.has(nameKey)) {
+      usedNames.add(nameKey);
+      rooms.push({ ...room });
+    }
+  }
+
+  return rooms;
+}
+
 export function getDesignStyles(propertyType) {
   const category = getPropertyCategory(propertyType);
   if (category === 'HOSPITALITY') return hospitalityStyles.map(([name, description]) => ({ name, description }));
@@ -85,5 +155,4 @@ export function getInteriorScope(propertyType) {
   return (scope[category] || scope.RESIDENTIAL).map((name) => ({ name, selected: false, quantity: 1, room: '', notes: '', specialRequirements: '' }));
 }
 
-export const BUDGET_CATEGORIES = ['Material budget', 'Labour budget', 'Furniture budget', 'Lighting budget', 'Decoration budget'];
 export const TIMELINE_STAGES = ['Site Measurement', 'Concept Design', '2D Design', '3D Visualization', 'Design Approval', 'Material Finalization', 'Manufacturing', 'Procurement', 'Installation', 'Handover'];

@@ -3,11 +3,11 @@ import { CheckCircle2, ArrowRight, ArrowLeft, Plus, Trash2, Upload, Sparkles, Ma
 import { PageHeader, formatINR } from '../components/UI';
 import {
   PROPERTY_TYPES,
-  ROOM_PRESETS,
-  BUDGET_CATEGORIES,
   TIMELINE_STAGES,
+  buildRequirementRooms,
   getDesignStyles,
-  getInteriorScope
+  getInteriorScope,
+  normalizeRoomCount
 } from '../config/propertyTypeConfig';
 
 const STEPS = ['Property', 'Rooms', 'Design Style', 'Interior Scope', 'Budget', 'Timeline', 'Floor Plan Upload', 'Review & Submit'];
@@ -17,17 +17,6 @@ const emptyAddress = {
   unitNumber: '', buildingName: '', street: '', locality: '', landmark: '',
   city: '', district: '', state: '', postalCode: '', country: 'India'
 };
-
-const makeRooms = (propertyType) => (ROOM_PRESETS[propertyType] || ['Living Room', 'Dining Room', 'Kitchen']).map((name, index) => ({
-  name,
-  roomType: name,
-  lengthFt: 12,
-  widthFt: 10,
-  heightFt: 10,
-  quantity: 1,
-  optional: index > 5,
-  specialRequirements: ''
-}));
 
 export default function RequirementWizardPage({ properties = [], customers = [], user, api, onComplete, notify }) {
   const initial = useMemo(() => ({
@@ -39,12 +28,12 @@ export default function RequirementWizardPage({ properties = [], customers = [],
     location: '',
     areaSqft: 1200,
     propertyDetails: '',
-    rooms: makeRooms('Apartment'),
+    rooms: buildRequirementRooms('Apartment', 2, 2),
     bedroomCount: 2,
     bathroomCount: 2,
     designPreferences: { primaryStyle: 'Contemporary', secondaryStyle: '', colours: [], customPreference: '' },
     interiorScope: getInteriorScope('Apartment'),
-    budget: { total: 1100000, categories: Object.fromEntries(BUDGET_CATEGORIES.map((name) => [name, 0])) },
+    budget: { total: 1100000 },
     packageTier: 'Standard',
     timeline: { weeks: 8, stages: Object.fromEntries(TIMELINE_STAGES.map((name) => [name, true])) },
     floorPlans: [],
@@ -52,7 +41,6 @@ export default function RequirementWizardPage({ properties = [], customers = [],
     multipleFloors: false,
     dimensionsConfirmed: false,
     specialNotes: '',
-    materialPref: 'BWP Plywood & Matte Laminate',
     colourPref: 'Warm Ivory, Charcoal & Bronze',
     currentStep: 0
   }), [user, customers]);
@@ -70,8 +58,16 @@ export default function RequirementWizardPage({ properties = [], customers = [],
       if (saved?.propertyType) {
         const availableStyles = getDesignStyles(saved.propertyType).map((style) => style.name);
         const savedPreferences = saved.designPreferences || {};
+        const bedroomCount = normalizeRoomCount(saved.bedroomCount ?? 2);
+        const bathroomCount = normalizeRoomCount(saved.bathroomCount ?? 2);
+        const restoredForm = { ...saved };
+        delete restoredForm.materialPref;
         setForm({
-          ...saved,
+          ...restoredForm,
+          bedroomCount,
+          bathroomCount,
+          rooms: buildRequirementRooms(saved.propertyType, bedroomCount, bathroomCount, saved.rooms),
+          budget: { total: Number.isFinite(Number(saved.budget?.total)) ? Number(saved.budget.total) : 1100000 },
           designPreferences: {
             ...savedPreferences,
             primaryStyle: availableStyles.includes(savedPreferences.primaryStyle) ? savedPreferences.primaryStyle : availableStyles[0] || '',
@@ -99,31 +95,28 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
   const changePropertyType = (propertyType) => {
     setForm((current) => {
-      const nextPresets = ROOM_PRESETS[propertyType] || [];
-      const compatibleNames = new Set(nextPresets);
-      const preservedCustom = current.rooms.filter((room) => room.custom || !compatibleNames.has(room.name));
-      const nextRooms = [
-        ...nextPresets.map((name) => {
-          const existing = current.rooms.find((room) => room.name === name);
-          return existing || { name, roomType: name, lengthFt: 12, widthFt: 10, heightFt: 10, quantity: 1, optional: false, specialRequirements: '' };
-        }),
-        ...preservedCustom.map((room) => ({ ...room, custom: true }))
-      ];
-
+      const bedroomCount = propertyType === 'Studio Apartment' ? 0 : current.propertyType === 'Studio Apartment' ? 2 : current.bedroomCount;
+      const bathroomCount = propertyType === 'Studio Apartment' ? 1 : current.propertyType === 'Studio Apartment' ? 2 : current.bathroomCount;
       const styles = getDesignStyles(propertyType).map((style) => style.name);
       const preferences = { ...current.designPreferences };
       if (preferences.primaryStyle && !styles.includes(preferences.primaryStyle)) preferences.primaryStyle = styles[0];
       if (preferences.secondaryStyle && !styles.includes(preferences.secondaryStyle)) preferences.secondaryStyle = '';
+      const rooms = buildRequirementRooms(propertyType, bedroomCount, bathroomCount, current.rooms);
+      const roomNames = new Set(rooms.map((room) => room.name));
+      const interiorScope = getInteriorScope(propertyType).map((item) => {
+        const existing = current.interiorScope?.find((scope) => scope.name === item.name);
+        const scope = existing || item;
+        return scope.room && !roomNames.has(scope.room) ? { ...scope, room: '' } : scope;
+      });
 
       return {
         ...current,
         propertyType,
-        rooms: nextRooms,
+        bedroomCount,
+        bathroomCount,
+        rooms,
         designPreferences: preferences,
-        interiorScope: getInteriorScope(propertyType).map((item) => {
-          const existing = current.interiorScope?.find((scope) => scope.name === item.name);
-          return existing || item;
-        })
+        interiorScope
       };
     });
   };
@@ -212,8 +205,41 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
   const updateRoom = (index, patch) => setForm((current) => ({
     ...current,
-    rooms: current.rooms.map((room, roomIndex) => roomIndex === index ? { ...room, ...patch } : room)
+    rooms: current.rooms.map((room, roomIndex) => roomIndex === index ? { ...room, ...patch } : room),
+    interiorScope: patch.name === undefined ? current.interiorScope : current.interiorScope.map((scope) => (
+      scope.room === current.rooms[index]?.name ? { ...scope, room: patch.name } : scope
+    ))
   }));
+
+  const removeRoom = (index) => setForm((current) => {
+    const removedName = current.rooms[index]?.name;
+    return {
+      ...current,
+      rooms: current.rooms.filter((_, roomIndex) => roomIndex !== index),
+      interiorScope: current.interiorScope.map((scope) => (
+        scope.room === removedName ? { ...scope, room: '' } : scope
+      ))
+    };
+  });
+
+  const updateRoomCount = (field, value) => {
+    setForm((current) => {
+      const count = normalizeRoomCount(value);
+      const bedroomCount = field === 'bedroomCount' ? count : current.bedroomCount;
+      const bathroomCount = field === 'bathroomCount' ? count : current.bathroomCount;
+      const rooms = buildRequirementRooms(current.propertyType, bedroomCount, bathroomCount, current.rooms);
+      const roomNames = new Set(rooms.map((room) => room.name));
+      return {
+        ...current,
+        bedroomCount,
+        bathroomCount,
+        rooms,
+        interiorScope: current.interiorScope.map((scope) => (
+          scope.room && !roomNames.has(scope.room) ? { ...scope, room: '' } : scope
+        ))
+      };
+    });
+  };
 
   const addRoom = () => setForm((current) => ({
     ...current,
@@ -263,7 +289,6 @@ export default function RequirementWizardPage({ properties = [], customers = [],
           })),
           requirements: {
             designStyle: form.designPreferences.primaryStyle,
-            materialPref: form.materialPref,
             colourPref: form.colourPref,
             furnitureReq: form.interiorScope.find((item) => item.name === 'Furniture')?.notes || '',
             storageReq: form.interiorScope.find((item) => item.name === 'Wardrobe')?.notes || '',
@@ -388,8 +413,8 @@ export default function RequirementWizardPage({ properties = [], customers = [],
             <div className="mb-3 d-flex gap-3">
               {propertyCategory === 'RESIDENTIAL' && (
                 <>
-                  <div><label className="form-label">Bedrooms</label><input type="number" min="0" className="form-input" style={{ maxWidth: 110 }} value={form.bedroomCount} onChange={(e) => updateForm({ bedroomCount: Number(e.target.value) })} /></div>
-                  <div><label className="form-label">Bathrooms</label><input type="number" min="0" className="form-input" style={{ maxWidth: 110 }} value={form.bathroomCount} onChange={(e) => updateForm({ bathroomCount: Number(e.target.value) })} /></div>
+                  <div><label className="form-label">Bedrooms (BHK)</label><input type="number" min="0" max="20" className="form-input" style={{ maxWidth: 110 }} value={form.bedroomCount} onChange={(e) => updateRoomCount('bedroomCount', e.target.value)} /></div>
+                  <div><label className="form-label">Bathrooms</label><input type="number" min="0" max="20" className="form-input" style={{ maxWidth: 110 }} value={form.bathroomCount} onChange={(e) => updateRoomCount('bathroomCount', e.target.value)} /></div>
                 </>
               )}
             </div>
@@ -400,7 +425,7 @@ export default function RequirementWizardPage({ properties = [], customers = [],
                 <div className="col-md-2"><label className="form-label">Width (ft)</label><input type="number" className="form-input" value={room.widthFt} onChange={(e) => updateRoom(index, { widthFt: Number(e.target.value) })} /></div>
                 <div className="col-md-2"><label className="form-label">Quantity</label><input type="number" min="1" className="form-input" value={room.quantity} onChange={(e) => updateRoom(index, { quantity: Number(e.target.value) })} /></div>
                 <div className="col-md-2"><label className="form-label">Type</label><select className="form-select" value={room.optional ? 'optional' : 'required'} onChange={(e) => updateRoom(index, { optional: e.target.value === 'optional' })}><option value="required">Required</option><option value="optional">Optional</option></select></div>
-                <div className="col-md-1 text-end"><button type="button" className="btn-icon" title="Remove room" onClick={() => setForm((c) => ({ ...c, rooms: c.rooms.filter((_, i) => i !== index) }))}><Trash2 size={14} /></button></div>
+                <div className="col-md-1 text-end">{!room.generatedRoomKind && <button type="button" className="btn-icon" title="Remove room" onClick={() => removeRoom(index)}><Trash2 size={14} /></button>}</div>
               </div>
             ))}
           </div>
@@ -451,28 +476,14 @@ export default function RequirementWizardPage({ properties = [], customers = [],
                 <div className="col-md-4"><label className="form-label">Notes / Special Requirements</label><input className="form-input" value={item.notes} onChange={(e) => setForm((c) => ({ ...c, interiorScope: c.interiorScope.map((scope, i) => i === index ? { ...scope, notes: e.target.value } : scope) }))} /></div>
               </div>
             ))}
-            <div className="mt-3 form-group">
-              <label className="form-label">Core Material Preference</label>
-              <input className="form-input" value={form.materialPref} onChange={(e) => updateForm({ materialPref: e.target.value })} />
-            </div>
           </div>
         )}
 
         {step === 4 && (
           <div>
-            <h3 className="card-title mb-3">Step 5: Package Tier & Budget</h3>
-            <div className="stats-grid mb-3">
-              {[['Economy', 750000], ['Standard', 1100000], ['Premium', 1650000], ['Luxury', 2500000]].map(([tier, amount]) => (
-                <button type="button" key={tier} className="stat-card text-start" style={{ borderColor: form.packageTier === tier ? 'var(--bronze)' : 'var(--border)' }} onClick={() => setForm((c) => ({ ...c, packageTier: tier, budget: { ...c.budget, total: amount } }))}>
-                  <span className="badge badge-bronze">{tier}</span><div className="stat-value num">{formatINR(amount)}</div>
-                </button>
-              ))}
-            </div>
+            <h3 className="card-title mb-3">Step 5: Total Project Budget</h3>
             <div className="grid-12">
               <div className="col-4 form-group"><label className="form-label">Total Project Budget (₹)</label><input type="number" min="0" className="form-input" value={form.budget.total} onChange={(e) => setForm((c) => ({ ...c, budget: { ...c.budget, total: Number(e.target.value) } }))} /></div>
-              {BUDGET_CATEGORIES.map((category) => (
-                <div className="col-4 form-group" key={category}><label className="form-label">{category}</label><input type="number" min="0" className="form-input" value={form.budget.categories[category] || 0} onChange={(e) => setForm((c) => ({ ...c, budget: { ...c.budget, categories: { ...c.budget.categories, [category]: Number(e.target.value) } } }))} /></div>
-              ))}
             </div>
           </div>
         )}
@@ -518,11 +529,25 @@ export default function RequirementWizardPage({ properties = [], customers = [],
               <div><small>Property</small><div><strong>{form.propertyType} · {form.areaSqft} sqft</strong></div></div>
               <div><small>Address</small><div><strong>{form.propertyAddress?.city ? [form.propertyAddress.locality, form.propertyAddress.city, form.propertyAddress.state].filter(Boolean).join(', ') : 'Not provided'}</strong></div></div>
               <div><small>Style</small><div><strong>{form.designPreferences.primaryStyle}</strong></div></div>
-              <div><small>Selected Rooms</small><div><strong>{form.rooms.filter((room) => !room.optional).length} Required · {form.rooms.length} Total</strong></div></div>
+              <div><small>Selected Rooms</small><div><strong>{form.rooms.length} Room(s)</strong></div></div>
               <div><small>Interior Scope</small><div><strong>{form.interiorScope.filter((item) => item.selected).length} Items</strong></div></div>
               <div><small>Target Budget</small><div><strong className="num">{formatINR(form.budget.total)}</strong></div></div>
               <div><small>Timeline</small><div><strong>{form.timeline.weeks} Weeks</strong></div></div>
               <div><small>Uploaded Files</small><div><strong>{form.floorPlans.length} Drawing(s)</strong></div></div>
+            </div>
+            <div className="mt-3">
+              <h4 className="card-title mb-2">Rooms & Dimensions</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                {form.rooms.map((room, index) => (
+                  <div key={`${room.name}-${index}`} style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--white)' }}>
+                    <strong>{room.name || `Room ${index + 1}`}</strong>
+                    <div className="num" style={{ marginTop: 4, fontSize: 13, color: 'var(--text-muted)' }}>
+                      {Number(room.lengthFt) || 0} ft × {Number(room.widthFt) || 0} ft
+                    </div>
+                    <small>{room.optional ? 'Optional' : 'Required'} · Quantity {Number(room.quantity) || 1}</small>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
