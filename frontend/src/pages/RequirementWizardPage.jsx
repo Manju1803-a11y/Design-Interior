@@ -5,12 +5,17 @@ import {
   PROPERTY_TYPES,
   TIMELINE_STAGES,
   buildRequirementRooms,
-  getDesignStyles,
   getInteriorScope,
   normalizeRoomCount
 } from '../config/propertyTypeConfig';
 
-const STEPS = ['Property', 'Rooms', 'Design Style', 'Interior Scope', 'Budget', 'Timeline', 'Floor Plan Upload', 'Review & Submit'];
+const DESIGN_PACKAGES = [
+  { name: 'Standard', description: 'A balanced design direction for everyday living.' },
+  { name: 'Premium', description: 'A refined direction with elevated details.' },
+  { name: 'Luxury', description: 'A bespoke direction with distinctive detailing.' }
+];
+const DESIGN_PACKAGE_NAMES = DESIGN_PACKAGES.map(({ name }) => name);
+const STEPS = ['Property', 'Rooms', 'Design Package', 'Interior Scope', 'Budget', 'Timeline', 'Floor Plan Upload', 'Review & Submit'];
 const DRAFT_KEY = 'dezine_requirement_wizard_draft';
 
 const emptyAddress = {
@@ -31,7 +36,7 @@ export default function RequirementWizardPage({ properties = [], customers = [],
     rooms: buildRequirementRooms('Apartment', 2, 2),
     bedroomCount: 2,
     bathroomCount: 2,
-    designPreferences: { primaryStyle: 'Contemporary', secondaryStyle: '', colours: [], customPreference: '' },
+    designPreferences: { primaryStyle: 'Standard', colours: [], customPreference: '' },
     interiorScope: getInteriorScope('Apartment'),
     budget: { total: 1100000 },
     packageTier: 'Standard',
@@ -56,10 +61,10 @@ export default function RequirementWizardPage({ properties = [], customers = [],
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY));
       if (saved?.propertyType) {
-        const availableStyles = getDesignStyles(saved.propertyType).map((style) => style.name);
         const savedPreferences = saved.designPreferences || {};
         const bedroomCount = normalizeRoomCount(saved.bedroomCount ?? 2);
         const bathroomCount = normalizeRoomCount(saved.bathroomCount ?? 2);
+        const selectedPackage = DESIGN_PACKAGE_NAMES.find((name) => name.toLowerCase() === String(saved.packageTier || savedPreferences.primaryStyle || '').toLowerCase()) || 'Standard';
         const restoredForm = { ...saved };
         delete restoredForm.materialPref;
         setForm({
@@ -68,10 +73,11 @@ export default function RequirementWizardPage({ properties = [], customers = [],
           bathroomCount,
           rooms: buildRequirementRooms(saved.propertyType, bedroomCount, bathroomCount, saved.rooms),
           budget: { total: Number.isFinite(Number(saved.budget?.total)) ? Number(saved.budget.total) : 1100000 },
+          packageTier: selectedPackage,
           designPreferences: {
             ...savedPreferences,
-            primaryStyle: availableStyles.includes(savedPreferences.primaryStyle) ? savedPreferences.primaryStyle : availableStyles[0] || '',
-            secondaryStyle: availableStyles.includes(savedPreferences.secondaryStyle) ? savedPreferences.secondaryStyle : ''
+            primaryStyle: selectedPackage,
+            secondaryStyle: ''
           }
         });
         setStep(saved.currentStep || 0);
@@ -97,10 +103,6 @@ export default function RequirementWizardPage({ properties = [], customers = [],
     setForm((current) => {
       const bedroomCount = propertyType === 'Studio Apartment' ? 0 : current.propertyType === 'Studio Apartment' ? 2 : current.bedroomCount;
       const bathroomCount = propertyType === 'Studio Apartment' ? 1 : current.propertyType === 'Studio Apartment' ? 2 : current.bathroomCount;
-      const styles = getDesignStyles(propertyType).map((style) => style.name);
-      const preferences = { ...current.designPreferences };
-      if (preferences.primaryStyle && !styles.includes(preferences.primaryStyle)) preferences.primaryStyle = styles[0];
-      if (preferences.secondaryStyle && !styles.includes(preferences.secondaryStyle)) preferences.secondaryStyle = '';
       const rooms = buildRequirementRooms(propertyType, bedroomCount, bathroomCount, current.rooms);
       const roomNames = new Set(rooms.map((room) => room.name));
       const interiorScope = getInteriorScope(propertyType).map((item) => {
@@ -115,7 +117,6 @@ export default function RequirementWizardPage({ properties = [], customers = [],
         bedroomCount,
         bathroomCount,
         rooms,
-        designPreferences: preferences,
         interiorScope
       };
     });
@@ -433,23 +434,20 @@ export default function RequirementWizardPage({ properties = [], customers = [],
 
         {step === 2 && (
           <div>
-            <h3 className="card-title mb-3">Step 3: Design Style & Palette Preferences</h3>
+            <h3 className="card-title mb-3">Step 3: Design Package & Palette Preferences</h3>
             <div className="grid-12">
-              {getDesignStyles(form.propertyType).map((style) => (
-                <button type="button" key={style.name} className={`col-4 card text-start p-3 ${form.designPreferences.primaryStyle === style.name ? 'border-primary' : ''}`}
-                  onClick={() => setForm((c) => ({ ...c, designPreferences: { ...c.designPreferences, primaryStyle: style.name } }))}>
+              {DESIGN_PACKAGES.map((option) => (
+                <button type="button" key={option.name} aria-pressed={form.packageTier === option.name} className={`col-4 card text-start p-3 ${form.packageTier === option.name ? 'border-primary' : ''}`}
+                  onClick={() => setForm((c) => ({
+                    ...c,
+                    packageTier: option.name,
+                    designPreferences: { ...c.designPreferences, primaryStyle: option.name, secondaryStyle: '' }
+                  }))}>
                   <div style={{ height: 72, borderRadius: 8, marginBottom: 10, background: 'linear-gradient(135deg, var(--ivory), #cdb99f)' }} />
-                  <strong>{style.name}</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>{style.description}</div>
+                  <strong>{option.name}</strong>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>{option.description}</div>
                 </button>
               ))}
-              <div className="col-6 form-group">
-                <label className="form-label">Secondary Style</label>
-                <select className="form-select" value={form.designPreferences.secondaryStyle} onChange={(e) => updateForm({ designPreferences: { ...form.designPreferences, secondaryStyle: e.target.value } })}>
-                  <option value="">None</option>
-                  {getDesignStyles(form.propertyType).map((style) => <option key={style.name} value={style.name}>{style.name}</option>)}
-                </select>
-              </div>
               <div className="col-6 form-group">
                 <label className="form-label">Preferred Colours</label>
                 <input className="form-input" value={form.colourPref} onChange={(e) => { updateForm({ colourPref: e.target.value }); setForm((c) => ({ ...c, designPreferences: { ...c.designPreferences, colours: e.target.value.split(',').map((v) => v.trim()).filter(Boolean) } })); }} />
@@ -528,7 +526,7 @@ export default function RequirementWizardPage({ properties = [], customers = [],
               <div><small>Project</small><div><strong>{form.name}</strong></div></div>
               <div><small>Property</small><div><strong>{form.propertyType} · {form.areaSqft} sqft</strong></div></div>
               <div><small>Address</small><div><strong>{form.propertyAddress?.city ? [form.propertyAddress.locality, form.propertyAddress.city, form.propertyAddress.state].filter(Boolean).join(', ') : 'Not provided'}</strong></div></div>
-              <div><small>Style</small><div><strong>{form.designPreferences.primaryStyle}</strong></div></div>
+              <div><small>Design Package</small><div><strong>{form.packageTier}</strong></div></div>
               <div><small>Selected Rooms</small><div><strong>{form.rooms.length} Room(s)</strong></div></div>
               <div><small>Interior Scope</small><div><strong>{form.interiorScope.filter((item) => item.selected).length} Items</strong></div></div>
               <div><small>Target Budget</small><div><strong className="num">{formatINR(form.budget.total)}</strong></div></div>
